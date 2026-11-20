@@ -44,18 +44,62 @@ export function imbalances(c: FpCandle, ratio = 3, minVol = 0, stack = 3): Imbal
     if (below && a >= minVol && a >= ratio * below[0] && a > 0) buy.add(l);
     if (above && b >= minVol && b >= ratio * above[1] && b > 0) sell.add(l);
   }
-  const stacked = (s: Set<number>) => {
-    const out = new Set<number>();
-    for (const l of s) {
-      let lo = l, hi = l;
-      while (s.has(lo - 1)) lo--;
-      while (s.has(hi + 1)) hi++;
-      if (hi - lo + 1 >= stack) out.add(l);
-    }
-    return out;
-  };
-  return { buy, sell, stackedBuy: stacked(buy), stackedSell: stacked(sell) };
+  return { buy, sell, stackedBuy: stackRuns(buy, stack), stackedSell: stackRuns(sell, stack) };
 }
+
+/** Levels belonging to a run of >= `min` consecutive flagged levels. */
+function stackRuns(s: Set<number>, min: number): Set<number> {
+  const out = new Set<number>();
+  for (const l of s) {
+    let lo = l, hi = l;
+    while (s.has(lo - 1)) lo--;
+    while (s.has(hi + 1)) hi++;
+    if (hi - lo + 1 >= min) out.add(l);
+  }
+  return out;
+}
+
+/** Same-row imbalance: buy at L when ask[L] >= ratio*bid[L]; sell when bid[L] >= ratio*ask[L]. A zero opposite side is real data (nothing traded there), so it counts. */
+export function flatImbalances(c: FpCandle, ratio = 3, minVol = 0, stack = 3): Imbalance {
+  const buy = new Set<number>(), sell = new Set<number>();
+  for (const [l, [b, a]] of c.levels) {
+    if (a > 0 && a >= minVol && a >= ratio * b) buy.add(l);
+    if (b > 0 && b >= minVol && b >= ratio * a) sell.add(l);
+  }
+  return { buy, sell, stackedBuy: stackRuns(buy, stack), stackedSell: stackRuns(sell, stack) };
+}
+
+export type FpMode = "bidask" | "volume" | "delta" | "deltavol" | "imbalance" | "diagonal" | "stacked" | "profile";
+export const FP_MODES: [FpMode, string][] = [["bidask", "Bid × Ask"], ["volume", "Volume"], ["delta", "Delta"], ["deltavol", "Delta + Volume"],
+  ["imbalance", "Imbalance"], ["diagonal", "Diagonal Imbalance"], ["stacked", "Stacked Imbalance"], ["profile", "Volume Profile"]];
+export const IMBALANCE_MODES: readonly FpMode[] = ["imbalance", "diagonal", "stacked"];
+
+/** Imbalance set for a mode: "imbalance" = same-row, "diagonal"/"stacked" = diagonal (stacked renders only the stacked runs). null for non-imbalance modes. */
+export function imbalanceFor(c: FpCandle, mode: FpMode, ratio: number, minVol: number, stack: number): Imbalance | null {
+  if (mode === "imbalance") return flatImbalances(c, ratio, minVol, stack);
+  return mode === "diagonal" || mode === "stacked" ? imbalances(c, ratio, minVol, stack) : null;
+}
+
+/** Quantity text. `decimals` = "auto" (adaptive) or a fixed count; `compact` folds >= 1k into k/M. */
+export function fmtQty(q: number, decimals: number | "auto" = "auto", compact = true): string {
+  const a = Math.abs(q);
+  if (compact && a >= 1e6) return `${(q / 1e6).toFixed(decimals === "auto" ? 2 : decimals)}M`;
+  if (compact && a >= 1e3) return `${(q / 1e3).toFixed(decimals === "auto" ? 1 : decimals)}k`;
+  if (decimals !== "auto") return q.toFixed(decimals);
+  return a >= 100 ? q.toFixed(0) : a >= 10 ? q.toFixed(1) : a >= 1 ? q.toFixed(2) : q.toFixed(3);
+}
+
+/** How much a cell can show at the current zoom: numbers need room; below that coloured blocks; below that nothing (the candle itself remains). */
+export type Detail = "text" | "blocks" | "none";
+export function detailFor(colW: number, rowH: number, font: number, twoNumbers: boolean): Detail {
+  if (rowH >= font + 2 && colW >= font * (twoNumbers ? 7 : 4)) return "text";
+  return colW >= 5 && rowH >= 2 ? "blocks" : "none";
+}
+
+/** Trade coverage of one candle. `none` = no executed trades held (never synthesised); `partial` = the candle opened before our trade history began. */
+export type Coverage = "full" | "partial" | "none";
+export const coverageOf = (candleStart: number, hasTrades: boolean, coverageStart: number | null): Coverage =>
+  !hasTrades ? "none" : coverageStart !== null && candleStart < coverageStart ? "partial" : "full";
 
 /** Kline delta from taker-buy volume: buy = takerBuy, sell = volume - takerBuy. */
 export const klineDelta = (volume: number, takerBuy: number) => 2 * takerBuy - volume;

@@ -7,6 +7,7 @@ import { loadOlder } from "../ws";
 import { Kline, LiqOverlays, live, useStore } from "../store";
 import LiqOverlay from "./LiqOverlay";
 import SrOverlay from "./SrOverlay";
+import FootprintLayer, { FootprintBar } from "./FootprintLayer";
 import DrawingCanvas from "./DrawingCanvas";
 import DrawingToolbar from "./DrawingToolbar";
 import { IndicatorLegend, IndicatorOverlays, IndicatorPanes } from "./IndicatorLayer";
@@ -55,7 +56,7 @@ export default function PriceChart({ showDelta = true }: { showDelta?: boolean }
   const top = useRef<HTMLDivElement>(null), bot = useRef<HTMLDivElement>(null);
   const s = useRef<Handles | null>(null);
   const rev = useStore((x) => x.rev);
-  const { symbol, interval } = useStore();
+  const { symbol, interval, view } = useStore(), fpOn = view === "footprint";
   const key = `${symbol}|${interval}`;
   const [hover, setHover] = useState<number | null>(null), [away, setAway] = useState(false);
   const [api, setApi] = useState<{ chart: IChartApi; series: ISeriesApi<"Candlestick"> } | null>(null);
@@ -167,8 +168,11 @@ export default function PriceChart({ showDelta = true }: { showDelta?: boolean }
     const common = { layout: { background: { color: bg } }, grid: { vertLines: { visible: gridOn, color: gridCol }, horzLines: { visible: gridOn, color: gridCol } }, crosshair: { mode: xhair } };
     c.c1.applyOptions({ ...common, rightPriceScale: { mode: scaleMode }, timeScale: { secondsVisible: secs } });
     c.c2.applyOptions({ ...common, timeScale: { secondsVisible: secs } });
-    c.candle.applyOptions({ upColor: upCol, downColor: downCol, wickUpColor: upCol, wickDownColor: downCol });
-    c.vol.applyOptions({ visible: volOn }); c.delta.applyOptions({ visible: cvdBars }); c.cvd.applyOptions({ visible: cvdLine });
+    // Footprint view: the cluster layer draws the OHLC strip itself, so the series candle goes invisible (it still drives the price scale and the last-price tag).
+    const clear = "rgba(0,0,0,0)";
+    c.candle.applyOptions(fpOn ? { upColor: clear, downColor: clear, wickUpColor: clear, wickDownColor: clear, priceLineColor: "#fcd535" }
+      : { upColor: upCol, downColor: downCol, wickUpColor: upCol, wickDownColor: downCol, priceLineColor: "" });
+    c.vol.applyOptions({ visible: volOn && !fpOn }); c.delta.applyOptions({ visible: cvdBars }); c.cvd.applyOptions({ visible: cvdLine });
   }, [api, bg, gridOn, gridCol, scaleMode, xhair, volOn, secs, upCol, downCol, cvdBars, cvdLine]);
 
   // Viewport settings. Never bundled with the appearance effect above: applying timeScale.rightOffset re-scrolls the chart, which used to
@@ -233,8 +237,10 @@ export default function PriceChart({ showDelta = true }: { showDelta?: boolean }
         <button title="Settings" className="px-1.5 rounded border border-line text-slate-300 bg-bg/80 hover:text-white" onClick={() => useUi.getState().open("settings")}>⚙</button>
         {sel && <button className="px-1.5 rounded border border-line text-slate-300 bg-bg/80" onClick={() => useStore.getState().set({ liqSel: null })} title="Clear cluster highlight">✕ cluster</button>}
       </div>
+      {fpOn && <FootprintBar />}
       <div className="relative flex-1 min-h-0 overflow-hidden" style={{ minHeight: `min(${mainMinH}px, ${MAIN_MIN_FRAC * 100}%)` }}>
         <div ref={top} className="absolute inset-0" />
+        {api && fpOn && <FootprintLayer chart={api.chart} series={api.series} rev={rev} />}
         {api && <SrOverlay chart={api.chart} series={api.series} rev={rev} />}
         {api && <LiqOverlay chart={api.chart} series={api.series} rev={rev} />}
         {api && <IndicatorOverlays chart={api.chart} rev={rev} />}

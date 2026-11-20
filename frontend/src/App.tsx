@@ -40,11 +40,10 @@ export default function App() {
       <div className="flex-1 min-h-0 flex">
         <div className="flex-1 min-w-0 flex flex-col overflow-hidden">
           <div className="flex-1 min-h-0 flex flex-col relative">
-            {view !== "footprint" && (
-              <div className="min-h-0 flex-1" style={view === "split" ? { flex: "none", height: L.chart } : undefined}><ErrorBoundary label="Chart"><PriceChart showDelta /></ErrorBoundary></div>
-            )}
+            {/* One PriceChart for every view: footprint is a layer on it (shared time/price/crosshair, drawings and indicators kept); Split still pairs it with the legacy footprint canvas */}
+            <div className="min-h-0 flex-1" style={view === "split" ? { flex: "none", height: L.chart } : undefined}><ErrorBoundary label="Chart"><PriceChart showDelta /></ErrorBoundary></div>
             {view === "split" && <Splitter axis="y" value={L.chart} onChange={(chart) => patch({ chart })} min={150} max={900} dir={1} reset={DEFAULT_LAYOUT.chart} />}
-            {view !== "chart" && <div className="flex-1 min-h-0"><ErrorBoundary label="Footprint"><FootprintCanvas /></ErrorBoundary></div>}
+            {view === "split" && <div className="flex-1 min-h-0"><ErrorBoundary label="Footprint"><FootprintCanvas /></ErrorBoundary></div>}
             <ErrorBoundary label="Indicators"><IndicatorsPanel slot="float" /></ErrorBoundary>
           </div>
           {L.showBottom && <Splitter axis="y" value={L.bottom} onChange={(bottom) => patch({ bottom })} min={80} max={bottomMax} dir={-1} reset={DEFAULT_LAYOUT.bottom} />}

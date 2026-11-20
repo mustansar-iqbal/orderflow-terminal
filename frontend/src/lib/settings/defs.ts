@@ -1,7 +1,7 @@
 import { useStore } from "../../store";
 
 export type V = boolean | number | string | string[];
-export const CATS = ["Chart Settings", "Drawing Tools", "Indicators", "Order Book", "Liquidity Settings", "Support/Resistance", "Liquidations", "Large Trades", "CVD & Delta", "Absorption & Divergence", "Market Context", "Diagnostics", "Workspace & Layout"] as const;
+export const CATS = ["Chart Settings", "Footprint", "Drawing Tools", "Indicators", "Order Book", "Liquidity Settings", "Support/Resistance", "Liquidations", "Large Trades", "CVD & Delta", "Absorption & Divergence", "Market Context", "Diagnostics", "Workspace & Layout"] as const;
 export type Cat = (typeof CATS)[number];
 /** Data collection, calculation, visualization and alerts are separate switches so hiding something never starves another feature. */
 export type Stage = "Data" | "Calculation" | "Visualization" | "Alerts";
@@ -40,6 +40,20 @@ export const DEFS: Def[] = [
   b("draw.allTf", "Drawing Tools", "Visualization", "New drawings visible on all timeframes", true, "Off = only on the timeframe they were drawn on"),
   n("draw.account", "Drawing Tools", "Calculation", "Planning: account size (USDT)", 10000, 1, 1e9, 100, "Used only by Long/Short planning tools"), n("draw.risk", "Drawing Tools", "Calculation", "Planning: risk per trade (%)", 1, 0.01, 100, 0.1),
   n("draw.leverage", "Drawing Tools", "Calculation", "Planning: leverage (×)", 10, 1, 125), n("draw.fee", "Drawing Tools", "Calculation", "Planning: taker fee (bps per side)", 5, 0, 100, 0.5),
+  // Footprint (rendered on the main chart from executed aggTrades only; tick grouping is the Group selector in the top bar)
+  s("fp.mode", "Footprint", "Visualization", "Cell mode", "bidask", [["bidask", "Bid × Ask"], ["volume", "Volume"], ["delta", "Delta"], ["deltavol", "Delta + Volume"], ["imbalance", "Imbalance (same row)"], ["diagonal", "Diagonal imbalance"], ["stacked", "Stacked imbalance"], ["profile", "Volume profile per candle"]]),
+  n("fp.ratio", "Footprint", "Calculation", "Imbalance ratio (×)", 3, 1.1, 20, 0.5, "Dominant side must be at least this multiple of the opposite side"),
+  n("fp.minVol", "Footprint", "Calculation", "Imbalance minimum volume", 0, 0, 1e6, 1, "Dominant side must trade at least this much"),
+  n("fp.stack", "Footprint", "Calculation", "Stacked imbalance: minimum consecutive levels", 3, 2, 12),
+  s("fp.normalize", "Footprint", "Visualization", "Colour intensity relative to", "candle", [["candle", "Busiest level of each candle"], ["visible", "Busiest level on screen"]]),
+  n("fp.opacity", "Footprint", "Visualization", "Cell opacity", 0.55, 0.1, 1, 0.05, undefined, "range"),
+  n("fp.cellWidth", "Footprint", "Visualization", "Cell width (% of bar spacing)", 94, 50, 100, 2, undefined, "range"),
+  n("fp.fontSize", "Footprint", "Visualization", "Font size (px)", 10, 8, 16),
+  s("fp.decimals", "Footprint", "Visualization", "Decimals", "auto", [["auto", "Auto"], [0, "0"], [1, "1"], [2, "2"], [3, "3"]]),
+  b("fp.compact", "Footprint", "Visualization", "Compact numbers (1.2k)", true),
+  c("fp.buyColor", "Footprint", "Buy / ask colour", "#0ecb81"), c("fp.sellColor", "Footprint", "Sell / bid colour", "#f6465d"),
+  b("fp.poc", "Footprint", "Visualization", "Highlight each candle's POC", true), b("fp.footer", "Footprint", "Visualization", "Delta / volume footer", true),
+  b("fp.strip", "Footprint", "Visualization", "OHLC strip beside each cluster", true, "Exchange candle open/close/high/low drawn at the cluster's left edge"),
   // Indicators
   b("ind.enabled", "Indicators", "Calculation", "Calculate & render indicators", true, "Off stops all indicator maths; the list is kept"), n("ind.paneHeight", "Indicators", "Visualization", "Default indicator pane height (px)", 130, 60, 400, 10),
   n("ind.paneMin", "Indicators", "Visualization", "Minimum pane height (px)", 60, 40, 300, 10, "Drag handles cannot shrink a pane below this"), n("ind.paneMax", "Indicators", "Visualization", "Maximum pane height (px)", 400, 100, 800, 10),
