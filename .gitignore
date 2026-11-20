@@ -1,0 +1,32 @@
+.env
+.env.*
+!.env.example
+.venv/
+__pycache__/
+.pytest_cache/
+.ruff_cache/
+.vite/
+node_modules/
+dist/
+*.log
+.DS_Store
+
+# Secrets / credentials (never commit)
+*.pem
+*.key
+*.p12
+secrets/
+
+# Local databases and downloaded market data (large, reproducible from the catalog manifests)
+*.db
+*.sqlite
+*.sqlite3
+*.duckdb
+*.duckdb.wal
+*.parquet
+*.zip
+*.csv
+*.csv.gz
+/data/
+/backend/data/
+/backtest/runs/

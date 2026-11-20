@@ -1,0 +1,8 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+html, body, #root { height: 100%; margin: 0; }
+body { font-family: ui-sans-serif, system-ui, sans-serif; font-size: 13px; overflow: hidden; }
+.mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-variant-numeric: tabular-nums; }
+
+.drawing-active, .drawing-active * { cursor: crosshair !important; }
