@@ -1,6 +1,7 @@
 import { createChart, IChartApi, ISeriesApi, MouseEventParams, UTCTimestamp } from "lightweight-charts";
 import { useEffect, useRef, useState } from "react";
 import { INTERVAL_MS, klineDelta } from "../lib/footprint";
+import { tailSync } from "../lib/klines";
 import { useFeedStatus, useNow } from "../lib/feedStatus";
 import { loadOlder } from "../ws";
 import { Kline, LiqOverlays, live, useStore } from "../store";
@@ -152,10 +153,9 @@ export default function PriceChart({ showDelta = true }: { showDelta?: boolean }
       c.busy = true;
       try { setAll(); if (vr) c.c1.timeScale().setVisibleLogicalRange({ from: vr.from + added, to: vr.to + added }); } finally { c.busy = false; }
     } else {
-      const x = k[k.length - 1];
-      if (k.length > c.len) c.cvdBase += d(k[k.length - 2]); // new candle opened: freeze previous CVD
-      c.candle.update(row(x)); c.vol.update(volRow(x)); c.delta.update(dRow(x));
-      c.cvd.update({ time: T(x[0]), value: c.cvdBase + d(x) });
+      const t = tailSync(k, c.len, c.cvdBase, d); // every candle since the chart's last one, not just k.at(-1): rAF is paused in background tabs
+      t.rows.forEach((x, i) => { c.candle.update(row(x)); c.vol.update(volRow(x)); c.delta.update(dRow(x)); c.cvd.update({ time: T(x[0]), value: t.cvd[i] }); });
+      c.cvdBase = t.cvdBase;
     }
     c.first = k[0][0]; c.ck = ck;
     c.len = k.length;
