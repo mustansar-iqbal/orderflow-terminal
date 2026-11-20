@@ -37,5 +37,13 @@ export function sourceProfile(src: ProfSource, k: readonly Kline[], fp: Readonly
     case "composite": { const s = sessionStart(k[k.length - 1][0], o.offsetMs) - (o.compositeDays - 1) * DAY_MS; cs = rangeCandles(k, fp, s, Infinity); label = `Composite (${o.compositeDays} sessions)`; break; }
     case "fixed": if (!(o.fixedTo > o.fixedFrom)) return null; cs = rangeCandles(k, fp, o.fixedFrom, o.fixedTo); label = "Fixed range"; break;
   }
-  return cs.length ? { prof: mergeProfile(cs), label, candles: cs.length } : null;
+  if (!cs.length) return null;
+  // Merge is O(candles x levels) (~10ms for 7d of 1m): pans/zooms repaint with unchanged data, so reuse while the candle set and trade counts match
+  let sig = cs.length * 1e12 + cs[0].t; for (const c of cs) sig += c.trades;
+  const hit = memo.get(src);
+  if (hit && hit.sig === sig && hit.label === label) return hit.res;
+  const res = { prof: mergeProfile(cs), label, candles: cs.length };
+  memo.set(src, { sig, label, res });
+  return res;
 }
+const memo = new Map<ProfSource, { sig: number; label: string; res: SourceProf }>(); // ponytail: one entry per source; the visible range changing just misses and recomputes

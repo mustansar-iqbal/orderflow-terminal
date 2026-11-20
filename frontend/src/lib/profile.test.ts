@@ -73,3 +73,15 @@ describe("sessions + developing", () => {
     expect(d.of(sessionsOf(cs2)[0], 0.7, "b")[0].poc).toBe(7);
   });
 });
+
+import { sourceProfile } from "./profileSource";
+describe("sourceProfile memo", () => {
+  it("reuses the merge while trades are unchanged and recomputes when a candle gains a trade", () => {
+    const c = { t: 0, trades: 1, ohlc: null, levels: new Map([[10, [1, 2] as [number, number]]]) };
+    const k = [[0, 1, 1, 1, 1, 3, 2]] as never, fp = new Map([[0, c]]), o = { offsetMs: 0, compositeDays: 1, fixedFrom: 0, fixedTo: 0 }, vis = { i0: 0, i1: 0 };
+    const a = sourceProfile("visible", k, fp, vis, o)!, b = sourceProfile("visible", k, fp, vis, o)!;
+    expect(b).toBe(a);
+    c.levels.set(10, [2, 2]); c.trades++;
+    expect(sourceProfile("visible", k, fp, vis, o)).not.toBe(a);
+  });
+});
