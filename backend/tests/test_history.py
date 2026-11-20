@@ -1,0 +1,139 @@
+"""Offline tests for the history pipeline: synthetic archive days, no network. The validator must CATCH each corruption we care about."""
+import hashlib
+import io
+import zipfile
+from datetime import date, datetime, timezone
+
+import httpx
+import pyarrow.parquet as pq
+import pytest
+
+from app.history.ingest import DATASETS, ChecksumMismatch, download, ingest_day, zip_to_parquet
+from app.history.validate import validate_agg_trades, validate_chain, validate_day, validate_klines
+
+DAY = date(2026, 10, 1)
+T0 = int(datetime(2026, 10, 1, tzinfo=timezone.utc).timestamp() * 1000)
+
+
+def make_trades(n=3000, start_id=1000, step_ms=25):
+    """n single-trade aggTrades: ids contiguous, one trade each, ascending time."""
+    rows, tid = [], 50_000
+    for i in range(n):
+        rows.append((start_id + i, 100.0 + (i % 7) * 0.1, 0.5 + (i % 3), tid, tid, T0 + i * step_ms, i % 2 == 0)); tid += 1
+    return rows
+
+
+def agg_csv(rows, header=True):
+    h = "agg_trade_id,price,quantity,first_trade_id,last_trade_id,transact_time,is_buyer_maker\n" if header else ""
+    return h + "".join(f"{a},{p},{q},{f},{l},{t},{str(m).lower()}\n" for a, p, q, f, l, t, m in rows)
+
+
+def klines_csv(trades, header=True):
+    by_min = {}
+    for _, _, q, f, l, t, maker in trades:
+        m = t // 60000 * 60000; v = by_min.setdefault(m, [0.0, 0.0, 0]); v[0] += q; v[1] += 0 if maker else q; v[2] += l - f + 1
+    out = "open_time,open,high,low,close,volume,close_time,quote_volume,count,taker_buy_volume,taker_buy_quote_volume,ignore\n" if header else ""
+    for i in range(1440):
+        m = T0 + i * 60000; v = by_min.get(m, [0.0, 0.0, 0])
+        out += f"{m},100,101,99,100,{v[0]},{m + 59999},0,{v[2]},{v[1]},0,0\n"
+    return out
+
+
+def zipped(name, text):
+    b = io.BytesIO()
+    with zipfile.ZipFile(b, "w") as z: z.writestr(name, text)
+    return b.getvalue()
+
+
+@pytest.fixture
+def day_files(tmp_path):
+    def build(rows, kl_text=None, name="aggTrades"):
+        zp = tmp_path / f"{name}.zip"; zp.write_bytes(zipped("x.csv", agg_csv(rows)))
+        out = tmp_path / "agg.parquet"; zip_to_parquet(zp, DATASETS["aggTrades"], out)
+        kz = tmp_path / "k.zip"; kz.write_bytes(zipped("k.csv", kl_text or klines_csv(rows)))
+        kout = tmp_path / "k.parquet"; zip_to_parquet(kz, DATASETS["klines_1m"], kout)
+        return out, kout
+    return build
+
+
+def test_roundtrip_zstd_and_clean_day_validates(day_files):
+    rows = make_trades(); out, kout = day_files(rows)
+    assert pq.ParquetFile(out).metadata.row_group(0).column(0).compression == "ZSTD"
+    assert pq.read_table(out).num_rows == len(rows) and pq.read_table(kout).num_columns == 11  # 'ignore' dropped
+    a = validate_agg_trades(out, DAY); assert a["errors"] == [] and a["rows"] == len(rows) and a["first_id"] == 1000 and a["last_id"] == 1000 + len(rows) - 1
+    assert validate_klines(kout, DAY)["errors"] == []
+
+
+def test_headerless_csv_also_parses(tmp_path):
+    zp = tmp_path / "a.zip"; zp.write_bytes(zipped("a.csv", agg_csv(make_trades(10), header=False)))
+    assert zip_to_parquet(zp, DATASETS["aggTrades"], tmp_path / "a.parquet") == 10
+
+
+@pytest.mark.parametrize("mutate,expect", [
+    (lambda r: r[:1500] + r[1501:], "agg_trade_id breaks"),                                  # one id missing
+    (lambda r: r[:1500] + [r[1500]] + r[1500:], "duplicate"),                                # duplicate id
+    (lambda r: r[:1500] + [(*r[1500][:5], r[1499][5] - 5, r[1500][6])] + r[1501:], "regressions"),  # time goes backwards
+    (lambda r: r[:10] + [(*r[10][:5], T0 - 1, r[10][6])] + r[11:], "outside the UTC day"),
+    (lambda r: r[:5] + [(r[5][0], -1.0, *r[5][2:])] + r[6:], "non-positive"),
+    (lambda r: r[:7] + [(*r[7][:3], r[7][3] + 3, r[7][4] + 3, *r[7][5:])] + r[8:], "first_trade_id"),  # trade-id jump inside contiguous agg ids
+])
+def test_validator_catches_corruption(day_files, mutate, expect):
+    out, _ = day_files(mutate(make_trades()))
+    errs = validate_agg_trades(out, DAY)["errors"]
+    assert any(expect in e for e in errs), errs
+
+
+def test_kline_validator_catches_missing_minute_and_bad_ohlc(day_files):
+    rows = make_trades(); lines = klines_csv(rows).splitlines()
+    out, kout = day_files(rows, "\n".join(lines[:100] + lines[101:]) + "\n")  # drop one minute
+    errs = validate_klines(kout, DAY)["errors"]; assert any("1439 rows" in e for e in errs) and any("gaps" in e for e in errs)
+    bad = [l if i != 50 else l.replace(",100,101,99,100,", ",100,98,99,100,") for i, l in enumerate(lines)]  # high < low
+    out, kout = day_files(rows, "\n".join(bad) + "\n"); assert any("OHLC" in e for e in validate_klines(kout, DAY)["errors"])
+
+
+def test_cross_check_detects_trades_that_disagree_with_klines(tmp_path, monkeypatch):
+    from app.history import ingest, validate
+    rows = make_trades(); monkeypatch.setattr(ingest, "ROOT", tmp_path); monkeypatch.setattr(validate, "ROOT", tmp_path)
+    for ds, text in (("aggTrades", agg_csv(rows)), ("klines_1m", klines_csv(rows[:-200]))):  # klines built from fewer trades
+        zp = tmp_path / f"{ds}.zip"; zp.write_bytes(zipped("x.csv", text))
+        zip_to_parquet(zp, DATASETS[ds], ingest.parquet_path(ds, "BTCUSDT", DAY, tmp_path))
+    r = validate_day("BTCUSDT", DAY, tmp_path)
+    assert not r["ok"] and any("volume_mismatch" in e for e in r["cross_check"]["errors"])
+    zp = tmp_path / "k.zip"; zp.write_bytes(zipped("k.csv", klines_csv(rows)))
+    zip_to_parquet(zp, DATASETS["klines_1m"], ingest.parquet_path("klines_1m", "BTCUSDT", DAY, tmp_path))
+    assert validate_day("BTCUSDT", DAY, tmp_path)["ok"]
+
+
+def test_cross_day_chain():
+    a, b = {"first_id": 1, "last_id": 100}, {"first_id": 101, "last_id": 200}
+    assert validate_chain([(date(2026, 10, 1), a), (date(2026, 10, 2), b)]) == []
+    assert "id jump" in validate_chain([(date(2026, 10, 1), a), (date(2026, 10, 2), {**b, "first_id": 105})])[0]
+    assert "missing day" in validate_chain([(date(2026, 10, 1), a), (date(2026, 10, 3), b)])[0]
+
+
+def _client(handler):
+    return httpx.Client(transport=httpx.MockTransport(handler))
+
+
+def test_download_verifies_checksum_and_never_keeps_corrupt_files(tmp_path):
+    body = zipped("x.csv", agg_csv(make_trades(5))); good = hashlib.sha256(body).hexdigest()
+    def h(published, payload):
+        return lambda r: httpx.Response(200, text=f"{published}  f.zip") if r.url.path.endswith(".CHECKSUM") else httpx.Response(200, content=payload)
+    dest = tmp_path / "f.zip"
+    assert download(_client(h(good, body)), "http://x/f.zip", dest)[0] == good and dest.read_bytes() == body
+    dest2 = tmp_path / "g.zip"
+    with pytest.raises(ChecksumMismatch):
+        download(_client(h(good, body + b"corrupt")), "http://x/f.zip", dest2, retries=1)
+    assert not dest2.exists() and not dest2.with_suffix(".zip.part").exists()
+
+
+def test_download_404_is_reported_not_raised(tmp_path):
+    assert download(_client(lambda r: httpx.Response(404)), "http://x/none.zip", tmp_path / "n.zip") is None
+
+
+def test_ingest_day_catalog_entry(tmp_path):
+    body = zipped("x.csv", agg_csv(make_trades(50))); sha = hashlib.sha256(body).hexdigest()
+    c = _client(lambda r: httpx.Response(200, text=f"{sha}  f.zip") if r.url.path.endswith(".CHECKSUM") else httpx.Response(200, content=body))
+    e = ingest_day(c, "aggTrades", "BTCUSDT", DAY, root=tmp_path)
+    assert e["status"] == "converted" and e["rows"] == 50 and e["zip_sha256"] == sha and e["checksum_verified"] and len(e["parquet_sha256"]) == 64
+    assert ingest_day(_client(lambda r: httpx.Response(404)), "aggTrades", "BTCUSDT", date(2026, 10, 2), root=tmp_path)["status"] == "missing_upstream"
