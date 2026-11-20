@@ -3,6 +3,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { INDICATOR_BY_ID, canOverlay, unitOf, type IndicatorInstance } from "../lib/indicators";
 import { useIndLayout } from "../lib/indicators/layout";
 import { resetPaneLayout } from "../lib/paneReset";
+import { input } from "../lib/viewport";
 import { clampH, fitHeights, groupPanes, paneAccepts } from "../lib/indicators/panes";
 import { computeIndicator, lastValues } from "../lib/indicators/run";
 import { IndicatorSeries, type ChartLike } from "../lib/indicators/series";
@@ -83,11 +84,13 @@ function PaneChart({ main, members, rev }: { main: IChartApi; members: Indicator
     const c = createChart(el.current!, {
       autoSize: true, layout: { background: { color: getS<string>("chart.bg") }, textColor: "#848e9c", fontSize: 11 },
       grid: { vertLines: { color: getS<string>("chart.gridColor") }, horzLines: { color: getS<string>("chart.gridColor") } },
-      timeScale: { visible: false, borderColor: "#2b3139" }, rightPriceScale: { borderColor: "#2b3139" }, crosshair: { horzLine: { visible: false, labelVisible: false } },
+      // follower of the main chart: never shifts on its own
+      timeScale: { visible: false, borderColor: "#2b3139", shiftVisibleRangeOnNewBar: false },
+      rightPriceScale: { borderColor: "#2b3139" }, crosshair: { horzLine: { visible: false, labelVisible: false } },
     });
     let lock = false;
-    const link = (from: IChartApi, to: IChartApi) => { const f = (r: { from: number; to: number } | null) => { if (lock || !r) return; lock = true; try { to.timeScale().setVisibleLogicalRange(r); } finally { lock = false; } }; from.timeScale().subscribeVisibleLogicalRangeChange(f); return f; };
-    const a = link(main, c), b = link(c, main), r0 = main.timeScale().getVisibleLogicalRange();
+    const link = (from: IChartApi, to: IChartApi, upstream: boolean) => { const f = (r: { from: number; to: number } | null) => { if (lock || !r || (upstream && !input.gesture)) return; lock = true; try { to.timeScale().setVisibleLogicalRange(r); } finally { lock = false; } }; from.timeScale().subscribeVisibleLogicalRangeChange(f); return f; };
+    const a = link(main, c, false), b = link(c, main, true), r0 = main.timeScale().getVisibleLogicalRange();
     if (r0) c.timeScale().setVisibleLogicalRange(r0);
     setChart(c);
     return () => {

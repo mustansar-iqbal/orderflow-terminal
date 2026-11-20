@@ -31,7 +31,9 @@ export const DEFS: Def[] = [
   s("chart.scaleMode", "Chart Settings", "Visualization", "Price scale", 0, [[0, "Normal"], [1, "Logarithmic"], [2, "Percentage"]]),
   s("chart.crosshair", "Chart Settings", "Visualization", "Crosshair", 0, [[0, "Free"], [1, "Magnet to OHLC"]]),
   b("chart.volume", "Chart Settings", "Visualization", "Volume histogram", true), b("chart.seconds", "Chart Settings", "Visualization", "Show seconds on time axis", false),
-  n("chart.rightOffset", "Chart Settings", "Visualization", "Right margin (bars)", 6, 0, 60),
+  n("chart.rightOffset", "Chart Settings", "Visualization", "Right margin / future space (bars)", 6, 0, 60, 1, "Space kept right of the newest candle when following live and on Go to Live / Reset view"),
+  b("chart.autoFollow", "Chart Settings", "Visualization", "Auto-follow latest candle", true, "Off = new candles never move the view; use Go to Live to return. Live data keeps updating either way"),
+  n("chart.defaultBars", "Chart Settings", "Visualization", "Default visible candles", 200, 20, 1000, 10, "Zoom level used on load, timeframe change to live, and Reset view"),
   // Drawing
   b("draw.toolbar", "Drawing Tools", "Visualization", "Show drawing toolbar", true), s("draw.magnet", "Drawing Tools", "Calculation", "Magnet mode", "off", [["off", "Off"], ["weak", "Weak (snap within 12px)"], ["strong", "Strong (always snap to OHLC)"]], "Snaps drawing anchors to the nearest candle open/high/low/close"),
   b("draw.keep", "Drawing Tools", "Calculation", "Keep tool active after drawing", false), c("draw.color", "Drawing Tools", "Default drawing colour", "#38bdf8"), n("draw.width", "Drawing Tools", "Visualization", "Default line width", 2, 1, 6),

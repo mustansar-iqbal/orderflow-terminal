@@ -19,6 +19,7 @@ import { useFlowSignals } from "../lib/useFlow";
 import { useUi } from "../lib/ui";
 
 import { SrOverlays } from "../store";
+import { input, isAway, makeAnchor, restoreRange, viewRange, type Anchor } from "../lib/viewport";
 
 const OVERLAYS: [keyof LiqOverlays, string, string][] = [
   ["markers", "Liq", "Liquidation markers (merged per candle)"], ["large", "Large", "Large liquidations (≥ $100K per candle)"],
@@ -41,8 +42,10 @@ const T = (ms: number) => (ms / 1000) as UTCTimestamp;
 const fmtV = (v: number) => (v >= 1e6 ? `${(v / 1e6).toFixed(2)}M` : v >= 1e3 ? `${(v / 1e3).toFixed(2)}K` : v.toFixed(2));
 
 interface Handles { c1: IChartApi; c2: IChartApi; candle: ISeriesApi<"Candlestick">; vol: ISeriesApi<"Histogram">;
-  delta: ISeriesApi<"Histogram">; cvd: ISeriesApi<"Line">; key: string; gen: number; first: number; len: number; cvdBase: number; ck: string }
-const DEFAULT_BARS = 200, LOAD_OLDER_WITHIN = 100; // visible bars on load / how close to the oldest candle before paging
+  delta: ISeriesApi<"Histogram">; cvd: ISeriesApi<"Line">; key: string; gen: number; first: number; len: number; cvdBase: number; ck: string;
+  /** Last user-visible view in time terms (survives data resets). `busy` = we are replacing data: range events are transitional, ignore them. */
+  anchor: Anchor | null; busy: boolean; away: boolean; follow: () => void; refresh: () => void }
+const DEFAULT_BARS = 200, LOAD_OLDER_WITHIN = 100; // fallback visible span / how close to the oldest candle before paging
 const CVD_BAR_H = 24; // collapsed CVD pane = its title bar only
 const MAIN_MIN_FRAC = 0.4; // candles always keep at least this share of the chart area, however many panes are open
 
@@ -53,10 +56,10 @@ export default function PriceChart({ showDelta = true }: { showDelta?: boolean }
   const rev = useStore((x) => x.rev);
   const { symbol, interval } = useStore();
   const key = `${symbol}|${interval}`;
-  const [hover, setHover] = useState<number | null>(null);
+  const [hover, setHover] = useState<number | null>(null), [away, setAway] = useState(false);
   const [api, setApi] = useState<{ chart: IChartApi; series: ISeriesApi<"Candlestick"> } | null>(null);
   const upCol = useSetting<string>("chart.up"), downCol = useSetting<string>("chart.down"), bg = useSetting<string>("chart.bg"), gridOn = useSetting<boolean>("chart.grid"), gridCol = useSetting<string>("chart.gridColor");
-  const scaleMode = useSetting<number>("chart.scaleMode"), xhair = useSetting<number>("chart.crosshair"), volOn = useSetting<boolean>("chart.volume"), secs = useSetting<boolean>("chart.seconds"), rightOff = useSetting<number>("chart.rightOffset");
+  const scaleMode = useSetting<number>("chart.scaleMode"), xhair = useSetting<number>("chart.crosshair"), volOn = useSetting<boolean>("chart.volume"), secs = useSetting<boolean>("chart.seconds"), rightOff = useSetting<number>("chart.rightOffset"), autoFollow = useSetting<boolean>("chart.autoFollow"), defBars = useSetting<number>("chart.defaultBars");
   const cvdShow = useSetting<boolean>("cvd.show"), cvdLine = useSetting<boolean>("cvd.line"), cvdBars = useSetting<boolean>("cvd.bars"), absShow = useSetting<boolean>("abs.show"), divShow = useSetting<boolean>("div.show");
   const signals = useFlowSignals(), drawBar = useSetting<boolean>("draw.toolbar"), mainMinH = useSetting<number>("ind.mainMinH"), panesMaxPct = useSetting<number>("ind.panesMaxPct");
   const cvdH = useSetting<number>("cvd.height"), root = useRef<HTMLDivElement>(null), stack = useRef<HTMLDivElement>(null), [stackH, setStackH] = useState(0), [rootH, setRootH] = useState(0);
@@ -74,7 +77,8 @@ export default function PriceChart({ showDelta = true }: { showDelta?: boolean }
 
   useEffect(() => {
     const c1 = createChart(top.current!, { ...base, autoSize: true });
-    const c2 = createChart(bot.current!, { ...base, autoSize: true });
+    // Follower chart: mirrors c1's range, never shifts on its own (two charts shifting on the same tick fight over the range).
+    const c2 = createChart(bot.current!, { ...base, timeScale: { ...base.timeScale, shiftVisibleRangeOnNewBar: false }, autoSize: true });
     const candle = c1.addCandlestickSeries({ upColor: UP, downColor: DOWN, wickUpColor: UP, wickDownColor: DOWN, borderVisible: false,
       priceLineVisible: true, lastValueVisible: true });
     const vol = c1.addHistogramSeries({ priceFormat: { type: "volume" }, priceScaleId: "vol", lastValueVisible: false, priceLineVisible: false });
@@ -83,16 +87,39 @@ export default function PriceChart({ showDelta = true }: { showDelta?: boolean }
     const cvd = c2.addLineSeries({ color: "#fcd535", lineWidth: 2, priceScaleId: "right", priceLineVisible: false });
     c2.priceScale("left").applyOptions({ visible: true, borderColor: "#2b3139" });
     let lock = false;
-    const sync = (from: IChartApi, to: IChartApi) => from.timeScale().subscribeVisibleLogicalRangeChange((r) => {
-      if (lock || !r) return; lock = true; to.timeScale().setVisibleLogicalRange(r); lock = false;
+    const sync = (from: IChartApi, to: IChartApi, upstream: boolean) => from.timeScale().subscribeVisibleLogicalRangeChange((r) => {
+      if (lock || !r || (upstream && !input.gesture)) return; lock = true; to.timeScale().setVisibleLogicalRange(r); lock = false;
     });
-    sync(c1, c2); sync(c2, c1);
+    sync(c1, c2, false); sync(c2, c1, true);
     const onMove = (p: MouseEventParams) => setHover(p.time ? (p.time as number) * 1000 : null);
     c1.subscribeCrosshairMove(onMove); c2.subscribeCrosshairMove(onMove);
-    s.current = { c1, c2, candle, vol, delta, cvd, key: "", gen: -1, first: 0, len: 0, cvdBase: 0, ck: "" };
-    c1.timeScale().subscribeVisibleLogicalRangeChange((r) => { if (r && r.from < LOAD_OLDER_WITHIN) void loadOlder(); });
+    // The newest candle is followed natively (keeps zoom + right offset) only while Auto-follow is on AND the user is not mid-gesture:
+    // a tick during a drag/wheel must never move the chart under the cursor. Whether we are "away from live" is always derived from
+    // the actual scroll position, so there is no mode flag that can drift out of sync with what is on screen.
+    let gesture = false, wheelT = 0;
+    const follow = () => c1.applyOptions({ timeScale: { shiftVisibleRangeOnNewBar: getS<boolean>("chart.autoFollow") && !gesture } });
+    const startGesture = () => { gesture = input.gesture = true; follow(); };
+    const endGesture = () => { gesture = input.gesture = false; follow(); };
+    const onWheel = () => { startGesture(); clearTimeout(wheelT); wheelT = window.setTimeout(endGesture, 200); };
+    const rootEl = root.current!;
+    rootEl.addEventListener("pointerdown", startGesture, true); rootEl.addEventListener("wheel", onWheel, { capture: true, passive: true });
+    window.addEventListener("pointerup", endGesture); window.addEventListener("pointercancel", endGesture);
+    const refresh = () => { // re-derive "away" + remember the view in time terms
+      const h = s.current; if (!h || h.busy) return;
+      const r = c1.timeScale().getVisibleLogicalRange(), a = isAway(c1.timeScale().scrollPosition()), k = live.klines;
+      if (a !== h.away) { h.away = a; setAway(a); }
+      if (r && k.length && h.len === k.length) h.anchor = makeAnchor(r, k.length, (i) => k[i][0], INTERVAL_MS[useStore.getState().interval], useStore.getState().symbol, a);
+    };
+    s.current = { c1, c2, candle, vol, delta, cvd, key: "", gen: -1, first: 0, len: 0, cvdBase: 0, ck: "", anchor: null, busy: false, away: false, follow, refresh };
+    follow();
+    c1.timeScale().subscribeVisibleLogicalRangeChange((r) => { if (r && r.from < LOAD_OLDER_WITHIN) void loadOlder(); refresh(); });
     setApi({ chart: c1, series: candle });
-    return () => { c1.remove(); c2.remove(); s.current = null; setApi(null); };
+    return () => {
+      clearTimeout(wheelT);
+      rootEl.removeEventListener("pointerdown", startGesture, true); rootEl.removeEventListener("wheel", onWheel, true);
+      window.removeEventListener("pointerup", endGesture); window.removeEventListener("pointercancel", endGesture);
+      c1.remove(); c2.remove(); s.current = null; setApi(null);
+    };
   }, []);
 
   useEffect(() => {
@@ -110,16 +137,20 @@ export default function PriceChart({ showDelta = true }: { showDelta?: boolean }
       c.candle.setData(k.map(row)); c.vol.setData(k.map(volRow)); c.delta.setData(k.map(dRow));
       c.cvd.setData(k.map((x, i) => { if (i === k.length - 1) c.cvdBase = acc; acc += d(x); return { time: T(x[0]), value: acc }; }));
     };
-    if (c.key !== key || c.gen !== live.gen || c.len === 0) { // new symbol/interval/snapshot: re-init and show the latest bars
+    if (c.key !== key || c.gen !== live.gen || c.len === 0) { // new symbol/interval/snapshot: re-init, then restore the view (see restoreRange)
       c.key = key; c.gen = live.gen;
       c.candle.applyOptions({ priceFormat: { type: "price", precision: prec, minMove } });
-      setAll();
-      c.c1.timeScale().setVisibleLogicalRange({ from: k.length - 1 - DEFAULT_BARS, to: k.length - 1 + 6 });
+      c.busy = true;
+      try {
+        setAll();
+        const r = restoreRange(c.anchor, symbol, k.map((x) => x[0]), INTERVAL_MS[interval], getS<number>("chart.defaultBars") || DEFAULT_BARS, getS<number>("chart.rightOffset"));
+        c.c1.timeScale().setVisibleLogicalRange(r);
+      } finally { c.busy = false; }
     } else if (c.ck !== ck) { setAll(); // colours changed in Settings: recolour without moving the view
     } else if (k[0][0] < c.first) { // older batch prepended: keep the same candles under the cursor
       const vr = c.c1.timeScale().getVisibleLogicalRange(), added = k.length - c.len;
-      setAll();
-      if (vr) c.c1.timeScale().setVisibleLogicalRange({ from: vr.from + added, to: vr.to + added });
+      c.busy = true;
+      try { setAll(); if (vr) c.c1.timeScale().setVisibleLogicalRange({ from: vr.from + added, to: vr.to + added }); } finally { c.busy = false; }
     } else {
       const x = k[k.length - 1];
       if (k.length > c.len) c.cvdBase += d(k[k.length - 2]); // new candle opened: freeze previous CVD
@@ -128,16 +159,22 @@ export default function PriceChart({ showDelta = true }: { showDelta?: boolean }
     }
     c.first = k[0][0]; c.ck = ck;
     c.len = k.length;
+    c.refresh(); // new bars can push the newest candle off-screen (no range event fires when the view is held still)
   }, [rev, key, upCol, downCol]);
 
   useEffect(() => { // user-controlled appearance; never touches data
     const c = s.current; if (!c) return;
     const common = { layout: { background: { color: bg } }, grid: { vertLines: { visible: gridOn, color: gridCol }, horzLines: { visible: gridOn, color: gridCol } }, crosshair: { mode: xhair } };
-    c.c1.applyOptions({ ...common, rightPriceScale: { mode: scaleMode }, timeScale: { secondsVisible: secs, rightOffset: rightOff } });
-    c.c2.applyOptions({ ...common, timeScale: { secondsVisible: secs, rightOffset: rightOff } });
+    c.c1.applyOptions({ ...common, rightPriceScale: { mode: scaleMode }, timeScale: { secondsVisible: secs } });
+    c.c2.applyOptions({ ...common, timeScale: { secondsVisible: secs } });
     c.candle.applyOptions({ upColor: upCol, downColor: downCol, wickUpColor: upCol, wickDownColor: downCol });
     c.vol.applyOptions({ visible: volOn }); c.delta.applyOptions({ visible: cvdBars }); c.cvd.applyOptions({ visible: cvdLine });
-  }, [api, bg, gridOn, gridCol, scaleMode, xhair, volOn, secs, rightOff, upCol, downCol, cvdBars, cvdLine]);
+  }, [api, bg, gridOn, gridCol, scaleMode, xhair, volOn, secs, upCol, downCol, cvdBars, cvdLine]);
+
+  // Viewport settings. Never bundled with the appearance effect above: applying timeScale.rightOffset re-scrolls the chart, which used to
+  // yank the view back to live on every colour/grid/volume/CVD change.
+  useEffect(() => { const c = s.current; if (c && c.len && !c.away) c.c1.timeScale().scrollToPosition(rightOff, false); }, [rightOff]); // user changed the margin: apply only if following live
+  useEffect(() => { s.current?.follow(); }, [autoFollow, api]);
 
   useEffect(() => { // detection markers (closed-candle signals; "?" = potential, not yet confirmed)
     const c = s.current; if (!c) return;
@@ -158,6 +195,11 @@ export default function PriceChart({ showDelta = true }: { showDelta?: boolean }
   }, [sel, symbol, interval]);
 
   const k = live.klines, ts = () => s.current!.c1.timeScale();
+  const goLive = () => { // keeps the user's zoom, restores the configured right margin
+    ts().scrollToPosition(rightOff, true);
+    window.setTimeout(() => { const t = s.current?.c1.timeScale(); if (t && !input.gesture && Math.abs(t.scrollPosition() - rightOff) < 1) t.scrollToPosition(rightOff, false); }, 1050); // library skips the animation's last frame
+  };
+  const resetView = () => ts().setVisibleLogicalRange(viewRange(k.length, defBars, rightOff));
   const zoom = (f: number) => { const r = ts().getVisibleLogicalRange(); if (!r) return; const mid = (r.from + r.to) / 2, h = Math.max(10, ((r.to - r.from) / 2) * f); ts().setVisibleLogicalRange({ from: mid - h, to: mid + h }); };
   const { histStatus, histMsg, lastKlineAt, snapshotReady } = useStore(), feed = useFeedStatus(), now = useNow(1000);
   const [diag, setDiag] = useState(false);
@@ -203,11 +245,16 @@ export default function PriceChart({ showDelta = true }: { showDelta?: boolean }
         {histStatus === "error" && <div className="absolute top-1.5 left-[55%] z-10 text-[11px] text-down">{histMsg}</div>}
         <div className="absolute bottom-1 left-3 z-10 flex gap-1 text-[11px]">
           {([["−", "Zoom out", () => zoom(1.5)], ["+", "Zoom in", () => zoom(1 / 1.5)], ["Fit", "Fit all loaded candles", () => ts().fitContent()],
-            ["Latest ⇥", "Reset to latest candle", () => { ts().setVisibleLogicalRange({ from: k.length - 1 - DEFAULT_BARS, to: k.length - 1 + 6 }); }],
+            ["Reset view", "Default zoom, latest candle, configured right margin", resetView],
             ["Diag", "Data diagnostics", () => setDiag((v) => !v)]] as [string, string, () => void][]).map(([l, t, f]) => (
             <button key={l} title={t} onClick={f} className="px-1.5 rounded border border-line text-slate-300 bg-bg/80 hover:text-white">{l}</button>
           ))}
+          <button title={autoFollow ? "Auto-follow ON: the chart follows the newest candle while you are at the live edge" : "Auto-follow OFF: new candles never move the view"} aria-pressed={autoFollow}
+            onClick={() => useSettings.getState().set("chart.autoFollow", !autoFollow)}
+            className={`px-1.5 rounded border ${autoFollow ? "border-accent text-accent bg-bg/80" : "border-line text-slate-500 bg-bg/60 hover:text-white"}`}>Follow</button>
         </div>
+        {away && <button onClick={goLive} title="Jump back to the newest candle (live data kept updating while you were away)"
+          className="absolute bottom-9 right-20 z-10 px-3 py-1 text-xs font-semibold rounded-full border border-accent text-accent bg-panel/95 shadow-lg hover:bg-accent hover:text-black">Go to Live ⇥</button>}
         {diag && (
           <div className="absolute bottom-7 left-3 z-10 mono text-[11px] bg-panel/95 border border-line rounded p-2 leading-5">
             {([["symbol", symbol], ["timeframe", interval], ["candles loaded", String(k.length)],
