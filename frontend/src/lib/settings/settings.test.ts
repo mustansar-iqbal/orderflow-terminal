@@ -52,8 +52,16 @@ describe("settings", () => {
 });
 
 describe("workspace presets", () => {
+  it("order-flow presets switch profile/level/footprint features on, and Clean Chart switches them all off again", () => {
+    const g = m.S.useSettings.getState();
+    g.applyPreset("Auction Market Theory");
+    expect(m.S.getS("vp.session")).toBe(true); expect(m.S.getS("lv.ib")).toBe(true); expect(m.S.getS("ws.rightMode")).toBe("both"); expect(m.S.getS("ws.view")).toBe("footprint");
+    g.applyPreset("Footprint Analysis"); expect(m.S.getS("of.stackedMarks")).toBe(true); expect(m.S.getS("vp.session")).toBe(false); expect(m.S.getS("lv.ib")).toBe(false);
+    g.applyPreset("Clean Chart"); for (const k of ["vp.visible", "of.stackedMarks", "lv.pd"]) expect(m.S.getS(k)).toBe(false);
+    expect(m.S.getS("ws.view")).toBe("chart");
+  });
   it("ships the required presets and applies layout + indicators", () => {
-    expect(Object.keys(m.S.BUILTIN_PRESETS)).toEqual(["Clean Chart", "Multi-Indicator Analysis", "Scalping", "Order Flow", "Liquidity Analysis", "Liquidation Analysis", "Technical Analysis", "Full Dashboard"]);
+    expect(Object.keys(m.S.BUILTIN_PRESETS)).toEqual(["Clean Chart", "Multi-Indicator Analysis", "Scalping", "Order Flow", "Footprint Analysis", "Auction Market Theory", "Liquidity Analysis", "Liquidation Analysis", "Technical Analysis", "Full Dashboard"]);
     const g = m.S.useSettings.getState();
     g.applyPreset("Technical Analysis");
     expect(m.S.getS("ws.showBook")).toBe(false); expect(m.S.getS("sr.zones")).toBe(false); expect(m.I.useIndicators.getState().list.map((i) => i.id)).toEqual(["ema", "sma", "rsi", "macd", "bb"]);

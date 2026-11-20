@@ -10,15 +10,17 @@ import Diagnostics from "./components/Diagnostics";
 import { LargeTrades, TapePanel } from "./components/Feeds";
 import Liquidations from "./components/Liquidations";
 import FootprintCanvas from "./components/FootprintCanvas";
+import OrderFlowTable from "./components/OrderFlowTable";
 import OrderBook from "./components/OrderBook";
 import PriceChart from "./components/PriceChart";
+import VolumeProfilePanel from "./components/VolumeProfilePanel";
 import SrPanel from "./components/SrPanel";
 import StatusBar from "./components/StatusBar";
 import { DEFAULT_LAYOUT, Splitter, useLayout } from "./lib/layout";
 import { useStore } from "./store";
 import { startWs } from "./ws";
 
-const TABS = [["large", "Large Trades"], ["sr", "Liquidity & S/R Levels"], ["ctx", "Market Context"], ["liq", "Liquidations"], ["tape", "Speed of Tape"], ["diag", "Diagnostics"]] as const;
+const TABS = [["large", "Large Trades"], ["sr", "Liquidity & S/R Levels"], ["ctx", "Market Context"], ["liq", "Liquidations"], ["tape", "Speed of Tape"], ["of", "Order Flow"], ["diag", "Diagnostics"]] as const;
 type Tab = (typeof TABS)[number][0];
 const btn = "px-2.5 h-6 rounded text-xs border border-line text-slate-400 hover:text-white";
 
@@ -30,10 +32,10 @@ export default function App() {
   useEffect(() => { const f = () => setWinH(innerHeight); addEventListener("resize", f); return () => removeEventListener("resize", f); }, []);
   const view = useStore((s) => s.view);
   const tab = useSetting<Tab>("ws.tab"), showBook = useSetting<boolean>("ws.showBook"), showBottom = useSetting<boolean>("ws.showBottom");
-  const showCtx = useSetting<boolean>("ctx.show"), showDiag = useSetting<boolean>("diag.show");
+  const rightMode = useSetting<string>("ws.rightMode"), showOf = useSetting<boolean>("of.tab"), showCtx = useSetting<boolean>("ctx.show"), showDiag = useSetting<boolean>("diag.show");
   const setS = useSettings((s) => s.set), setTab = (t: Tab) => setS("ws.tab", t);
   const { layout: L0, patch, reset } = useLayout(), bottomMax = Math.max(80, Math.min(600, winH - CHART_COL_MIN)), L = { ...L0, bottom: Math.min(L0.bottom, bottomMax), showBook, showBottom }; // sizes: layout hook; visibility: settings (so presets control it)
-  const tabs = TABS.filter(([id]) => (id !== "ctx" || showCtx) && (id !== "diag" || showDiag));
+  const tabs = TABS.filter(([id]) => (id !== "ctx" || showCtx) && (id !== "of" || showOf) && (id !== "diag" || showDiag));
   return (
     <div className="h-full flex flex-col bg-bg">
       <StatusBar />
@@ -62,14 +64,15 @@ export default function App() {
             {L.showBottom && (
               <div className="flex-1 min-h-0 overflow-hidden"><ErrorBoundary key={tab} label="Panel">
                 {tab === "large" && <LargeTrades />}{tab === "sr" && <SrPanel />}{tab === "liq" && <Liquidations />}
-                {tab === "ctx" && <MarketContextPanel />}{tab === "tape" && <TapePanel />}{tab === "diag" && <Diagnostics />}
+                {tab === "ctx" && <MarketContextPanel />}{tab === "tape" && <TapePanel />}{tab === "of" && <OrderFlowTable />}{tab === "diag" && <Diagnostics />}
               </ErrorBoundary></div>
             )}
           </div>
         </div>
         {L.showBook && <>
           <Splitter axis="x" value={L.sidebar} onChange={(sidebar) => patch({ sidebar })} min={220} max={640} dir={-1} reset={DEFAULT_LAYOUT.sidebar} />
-          <aside className="shrink-0 bg-panel min-h-0" style={{ width: L.sidebar, maxWidth: "30vw" }}><ErrorBoundary label="Order Book"><OrderBook /></ErrorBoundary></aside>
+          <aside className="shrink-0 bg-panel min-h-0" style={{ width: L.sidebar, maxWidth: "30vw" }}>{rightMode !== "profile" && <div className={rightMode === "both" ? "h-1/2 min-h-0" : "h-full"}><ErrorBoundary label="Order Book"><OrderBook /></ErrorBoundary></div>}
+            {rightMode !== "book" && <div className={`min-h-0 ${rightMode === "both" ? "h-1/2 border-t border-line" : "h-full"}`}><ErrorBoundary label="Volume Profile"><VolumeProfilePanel /></ErrorBoundary></div>}</aside>
         </>}
         <ErrorBoundary label="Indicators"><IndicatorsPanel slot="dock" /></ErrorBoundary>
       </div>

@@ -11,7 +11,9 @@ export interface Preset { values: Record<string, V>; indIds?: string[]; inds?: I
 
 /** Keys a built-in preset controls. Everything else (colours, thresholds…) is the user's and is never touched by a preset. */
 const MANAGED = { "ws.showBook": true, "ws.showBottom": true, "ws.view": "chart", "ws.tab": "large", "sr.zones": true, "sr.walls": true, "sr.trades": false,
-  "liq.markers": true, "liq.large": true, "liq.zones": false, "liq.clusters": true, "cvd.show": true, "draw.toolbar": true, "chart.volume": true } as Record<string, V>;
+  "liq.markers": true, "liq.large": true, "liq.zones": false, "liq.clusters": true, "cvd.show": true, "draw.toolbar": true, "chart.volume": true,
+  "ws.rightMode": "book", "vp.visible": false, "vp.session": false, "vp.composite": false, "vp.developing": false, "vp.fixed": false, "vp.hvn": false, "vp.lvn": false,
+  "lv.pd": false, "lv.pw": false, "lv.sess": false, "lv.ib": false, "lv.or": false, "of.stackedMarks": false, "of.deltaMode": "delta" } as Record<string, V>;
 /** indIds entries may be "id" or "id@group": indicators with the same group share a pane (only when their scales are compatible). */
 const P = (o: Record<string, V>, indIds: string[] = []): Preset => ({ values: { ...MANAGED, ...o }, indIds, builtin: true });
 export const BUILTIN_PRESETS: Record<string, Preset> = {
@@ -20,6 +22,9 @@ export const BUILTIN_PRESETS: Record<string, Preset> = {
     ["ema", "sma", "bb", "vwap", "supertrend", "rsi@osc", "stoch@osc", "macd", "volume", "obv", "atr"]),
   Scalping: P({ "ws.tab": "large", "sr.zones": false, "sr.trades": true, "liq.clusters": false }, ["vwap", "ema"]),
   "Order Flow": P({ "ws.view": "split", "ws.tab": "large", "sr.trades": true, "sr.zones": false }, ["delta", "cvdk"]),
+  "Footprint Analysis": P({ "ws.view": "footprint", "ws.tab": "of", "sr.trades": true, "sr.zones": false, "liq.clusters": false, "of.stackedMarks": true, "vp.visible": true }, ["delta"]),
+  "Auction Market Theory": P({ "ws.view": "footprint", "ws.rightMode": "both", "ws.tab": "of", "sr.zones": false, "liq.markers": false, "liq.large": false, "liq.clusters": false,
+    "vp.visible": true, "vp.session": true, "vp.developing": true, "vp.hvn": true, "vp.lvn": true, "lv.pd": true, "lv.sess": true, "lv.ib": true, "lv.or": true }, ["vwap"]),
   "Liquidity Analysis": P({ "ws.tab": "sr", "sr.trades": true, "liq.markers": false, "liq.large": false, "liq.clusters": false }),
   "Liquidation Analysis": P({ "ws.showBook": false, "ws.tab": "liq", "sr.zones": false, "sr.walls": false, "liq.zones": true }),
   "Technical Analysis": P({ "ws.showBook": false, "ws.showBottom": false, "sr.zones": false, "sr.walls": false, "liq.markers": false, "liq.large": false, "liq.clusters": false, "cvd.show": false }, ["ema", "sma", "rsi", "macd", "bb"]),

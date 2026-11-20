@@ -30,6 +30,8 @@ export interface SymbolMeta { symbol: string; tick_size: number; price_precision
 export const live = {
   klines: [] as Kline[],
   fp: new Map<number, FpCandle>(),
+  /** klines index range on screen; published by ProfileLayer for the side-panel profile (updates on repaint, not on pan alone) */
+  vis: null as { i0: number; i1: number } | null,
   lastAggId: 0,
   tick: 0.1,
   precision: 2,

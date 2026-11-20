@@ -77,8 +77,7 @@ export const DEFS: Def[] = [
   { key: "vp.fixedFrom", cat: "Volume Profile", stage: "Data", label: "Fixed range start (epoch ms)", type: "num", def: 0, min: 0, max: 4e12, hidden: true },
   { key: "vp.fixedTo", cat: "Volume Profile", stage: "Data", label: "Fixed range end (epoch ms)", type: "num", def: 0, min: 0, max: 4e12, hidden: true },
   // Order flow panes
-  s("of.deltaMode", "Order Flow", "Visualization", "Delta pane histogram", "delta", [["delta", "Delta (buy − sell)"], ["pct", "Delta % of volume"], ["buysell", "Buy (up) / sell (down) volume"]], "All zero-centred, from taker-buy volume of the loaded candles"),
-  s("of.paneOrder", "Order Flow", "Visualization", "Delta pane position", "above", [["above", "Above indicator panes"], ["below", "Below indicator panes"]]),
+  s("of.deltaMode", "Order Flow", "Visualization", "Delta pane histogram", "delta", [["delta", "Delta (buy − sell)"], ["pct", "Delta % of volume"]], "% mode makes thin and heavy candles comparable; the CVD line stays in volume"),
   b("of.stackedMarks", "Order Flow", "Visualization", "Mark stacked imbalances on the delta pane", false, "▲ stacked buy imbalance / ▼ stacked sell imbalance per candle, from executed trades (uses Footprint ratio / stack settings)"),
   b("of.tab", "Order Flow", "Visualization", "Show Order Flow tab", true, "Recent candles: delta, delta %, buy / sell volume, stacked imbalances and signals"),
   n("of.rows", "Order Flow", "Visualization", "Order Flow tab: candles listed", 100, 20, 500, 10),

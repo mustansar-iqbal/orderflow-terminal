@@ -1,6 +1,6 @@
-import { createChart, IChartApi, ISeriesApi, MouseEventParams, UTCTimestamp } from "lightweight-charts";
+import { createChart, IChartApi, ISeriesApi, MouseEventParams, SeriesMarker, Time, UTCTimestamp } from "lightweight-charts";
 import { useEffect, useRef, useState } from "react";
-import { INTERVAL_MS, klineDelta } from "../lib/footprint";
+import { imbalances, INTERVAL_MS, klineDelta } from "../lib/footprint";
 import { tailSync } from "../lib/klines";
 import { useFeedStatus, useNow } from "../lib/feedStatus";
 import { loadOlder } from "../ws";
@@ -67,7 +67,7 @@ export default function PriceChart({ showDelta = true }: { showDelta?: boolean }
   const scaleMode = useSetting<number>("chart.scaleMode"), xhair = useSetting<number>("chart.crosshair"), volOn = useSetting<boolean>("chart.volume"), secs = useSetting<boolean>("chart.seconds"), rightOff = useSetting<number>("chart.rightOffset"), autoFollow = useSetting<boolean>("chart.autoFollow"), defBars = useSetting<number>("chart.defaultBars");
   const cvdShow = useSetting<boolean>("cvd.show"), cvdLine = useSetting<boolean>("cvd.line"), cvdBars = useSetting<boolean>("cvd.bars"), absShow = useSetting<boolean>("abs.show"), divShow = useSetting<boolean>("div.show");
   const signals = useFlowSignals(), drawBar = useSetting<boolean>("draw.toolbar"), mainMinH = useSetting<number>("ind.mainMinH"), panesMaxPct = useSetting<number>("ind.panesMaxPct");
-  const cvdH = useSetting<number>("cvd.height"), root = useRef<HTMLDivElement>(null), stack = useRef<HTMLDivElement>(null), [stackH, setStackH] = useState(0), [rootH, setRootH] = useState(0);
+  const barMode = useSetting<string>("of.deltaMode"), stackedMarks = useSetting<boolean>("of.stackedMarks"), cvdH = useSetting<number>("cvd.height"), root = useRef<HTMLDivElement>(null), stack = useRef<HTMLDivElement>(null), [stackH, setStackH] = useState(0), [rootH, setRootH] = useState(0);
   const indList = useIndicators((x) => x.list), indCustom = useIndLayout((x) => x.custom), indOn = useSetting<boolean>("ind.enabled");
   const cvdFold = useSetting<boolean>("cvd.collapsed"), cvdOn = showDelta && cvdShow, cvdPx = cvdFold ? CVD_BAR_H : cvdH;
   const cvdUsed = cvdOn ? cvdPx + (cvdFold ? 0 : 6) : 0; // pane (+ splitter when open)
@@ -131,11 +131,12 @@ export default function PriceChart({ showDelta = true }: { showDelta?: boolean }
     const c = s.current, k = live.klines;
     if (!c) return;
     if (!k.length) { c.candle.setData([]); c.vol.setData([]); c.delta.setData([]); c.cvd.setData([]); c.len = 0; c.first = 0; return; }
-    const UPc = getS<string>("chart.up"), DNc = getS<string>("chart.down"), ck = UPc + DNc;
+    const UPc = getS<string>("chart.up"), DNc = getS<string>("chart.down"), ck = UPc + DNc + barMode;
     const row = (x: Kline) => ({ time: T(x[0]), open: x[1], high: x[2], low: x[3], close: x[4] });
     const volRow = (x: Kline) => ({ time: T(x[0]), value: x[5], color: (x[4] >= x[1] ? UPc : DNc) + "66" });
     const d = (x: Kline) => klineDelta(x[5], x[6]);
-    const dRow = (x: Kline) => ({ time: T(x[0]), value: d(x), color: d(x) >= 0 ? UPc : DNc });
+    const dBar = (x: Kline) => (barMode === "pct" ? (x[5] > 0 ? (100 * d(x)) / x[5] : 0) : d(x));
+    const dRow = (x: Kline) => ({ time: T(x[0]), value: dBar(x), color: d(x) >= 0 ? UPc : DNc });
     const prec = live.precision, minMove = Math.pow(10, -prec);
     const setAll = () => {
       let acc = 0;
@@ -164,7 +165,22 @@ export default function PriceChart({ showDelta = true }: { showDelta?: boolean }
     c.first = k[0][0]; c.ck = ck;
     c.len = k.length;
     c.refresh(); // new bars can push the newest candle off-screen (no range event fires when the view is held still)
-  }, [rev, key, upCol, downCol]);
+  }, [rev, key, upCol, downCol, barMode]);
+
+  useEffect(() => { // stacked-imbalance marks on the delta pane: executed-trade footprints only, last 500 candles
+    const c = s.current; if (!c) return;
+    const m: SeriesMarker<Time>[] = [];
+    if (stackedMarks && cvdBars) {
+      const ratio = getS<number>("fp.ratio"), minVol = getS<number>("fp.minVol"), stk = getS<number>("fp.stack");
+      for (const x of live.klines.slice(-500)) {
+        const fp = live.fp.get(x[0]); if (!fp) continue;
+        const im = imbalances(fp, ratio, minVol, stk);
+        if (im.stackedBuy.size) m.push({ time: T(x[0]), position: "belowBar", shape: "arrowUp", color: getS<string>("chart.up") });
+        else if (im.stackedSell.size) m.push({ time: T(x[0]), position: "aboveBar", shape: "arrowDown", color: getS<string>("chart.down") });
+      }
+    }
+    c.delta.setMarkers(m);
+  }, [rev, stackedMarks, cvdBars]);
 
   useEffect(() => { // user-controlled appearance; never touches data
     const c = s.current; if (!c) return;
@@ -227,7 +243,7 @@ export default function PriceChart({ showDelta = true }: { showDelta?: boolean }
           <span>L <b className={col}>{cur[3].toFixed(p)}</b></span><span>C <b className={col}>{cur[4].toFixed(p)}</b></span>
           <span className={col}>{chg >= 0 ? "+" : ""}{chg.toFixed(2)}%</span>
           <span>Vol <b className="text-slate-100">{fmtV(cur[5])}</b></span>
-          <span>Δ <b className={klineDelta(cur[5], cur[6]) >= 0 ? "text-up" : "text-down"}>{fmtV(klineDelta(cur[5], cur[6]))}</b></span>
+          <span>Δ <b className={klineDelta(cur[5], cur[6]) >= 0 ? "text-up" : "text-down"}>{fmtV(klineDelta(cur[5], cur[6]))}{cur[5] > 0 && ` (${((100 * klineDelta(cur[5], cur[6])) / cur[5]).toFixed(1)}%)`}</b></span>
         </>}
       </div>
       <div className={`absolute right-20 z-10 flex gap-1 text-[11px] ${fpOn ? "top-[34px]" : "top-1.5"}`}>

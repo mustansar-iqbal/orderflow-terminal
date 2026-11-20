@@ -24,6 +24,7 @@ export default function ProfileLayer({ chart, series, rev }: { chart: IChartApi;
   const paint = (g: CanvasRenderingContext2D, f: Frame) => {
     hits.current = [];
     const k = live.klines, ts = chart.timeScale(), vr = ts.getVisibleLogicalRange(); if (!k.length || !vr) return;
+    live.vis = { i0: Math.max(0, Math.floor(vr.from) - 1), i1: Math.min(k.length - 1, Math.ceil(vr.to) + 1) };
     const on = { vis: getS<boolean>("vp.visible"), ses: getS<boolean>("vp.session"), fix: getS<boolean>("vp.fixed"), com: getS<boolean>("vp.composite"), dev: getS<boolean>("vp.developing") };
     if (!Object.values(on).some(Boolean)) return;
     const ms = INTERVAL_MS[interval], step = group * live.tick, off = getS<number>("vp.sessionHour") * 3_600_000, pct = getS<number>("vp.vaPct") / 100;
