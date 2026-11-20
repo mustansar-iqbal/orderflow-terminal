@@ -232,11 +232,11 @@ def test_restore_raw_detects_upstream_drift_and_never_touches_parquet(tmp_path):
 
 
 @pytest.mark.parametrize("args,expect", [
-    ((31, 0, 31 * 22_000_000, 100e9, 0), None),                # healthy
-    ((31, 1, 31 * 22_000_000, 100e9, 0), None),                # one isolated bad day (like 10-27) does not stop the run
-    ((31, 4, 31 * 22_000_000, 100e9, 0), "failed validation"),  # widespread
-    ((31, 0, 31 * 60_000_000, 100e9, 0), "storage"),           # > 2x expected
-    ((31, 0, 31 * 22_000_000, 10e9, 0), "free disk"),
+    ((31, 0, 31 * 30_000_000, 100e9, 0), None),                # healthy
+    ((31, 1, 31 * 30_000_000, 100e9, 0), None),                # one isolated bad day (like 10-27) does not stop the run
+    ((31, 4, 31 * 30_000_000, 100e9, 0), "failed validation"),  # widespread
+    ((31, 0, 31 * 70_000_000, 100e9, 0), "storage"),           # > 2x expected
+    ((31, 0, 31 * 30_000_000, 10e9, 0), "free disk"),
     ((31, 0, 0, 100e9, 3), "consecutive"),
 ])
 def test_batch_stop_conditions(args, expect):

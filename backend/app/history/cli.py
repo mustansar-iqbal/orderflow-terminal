@@ -12,8 +12,9 @@ from .catalog import CATALOG, DATASET_NAMES, apply_validation, coverage, days, d
 from .ingest import DATASETS, ROOT, ingest_day, parquet_path, restore_raw
 from .validate import validate_chain, validate_day
 
-# Expectations measured on BTCUSDT 2026-10 (31 days): zip 13.0 MB/day + parquet 8.5 MB/day for aggTrades+klines. A batch above 2x this is "materially exceeding".
-EXPECTED_MB_PER_DAY = 22.0
+# Expectation from HEAD-sampled archive sizes over 12 days of the target year (BTC 17 MB, ETH 18 MB zip/day) + Parquet at ~0.65x + klines = ~30 MB/day/symbol.
+# A batch above 2x this is "materially exceeding" and halts the run.
+EXPECTED_MB_PER_DAY = 30.0
 STOP_FACTOR, MIN_FREE_GB, MAX_BAD_DAY_FRACTION, MAX_CONSECUTIVE_ERRORS = 2.0, 20.0, 0.10, 3
 
 
