@@ -75,12 +75,19 @@ def test_headerless_csv_also_parses(tmp_path):
     (lambda r: r[:1500] + [(*r[1500][:5], r[1499][5] - 5, r[1500][6])] + r[1501:], "regressions"),  # time goes backwards
     (lambda r: r[:10] + [(*r[10][:5], T0 - 1, r[10][6])] + r[11:], "outside the UTC day"),
     (lambda r: r[:5] + [(r[5][0], -1.0, *r[5][2:])] + r[6:], "non-positive"),
-    (lambda r: r[:7] + [(*r[7][:3], r[7][3] + 3, r[7][4] + 3, *r[7][5:])] + r[8:], "first_trade_id"),  # trade-id jump inside contiguous agg ids
+    (lambda r: r[:7] + [(*r[7][:3], r[7][3] + 5000, r[7][4] + 5000, *r[7][5:])] + r[8:], "raw trade-id hole"),  # big hole in raw ids, agg ids still contiguous
+    (lambda r: r[:100] + [(*x[:5], x[5] + 200_000, x[6]) for x in r[100:]], "without any trade"),  # 200 s of silence
 ])
 def test_validator_catches_corruption(day_files, mutate, expect):
     out, _ = day_files(mutate(make_trades()))
     errs = validate_agg_trades(out, DAY)["errors"]
     assert any(expect in e for e in errs), errs
+
+
+def test_small_raw_id_gaps_are_statistics_not_failures(day_files):
+    rows = [(*x[:3], x[3] + 2 * (i // 10), x[4] + 2 * (i // 10), *x[5:]) for i, x in enumerate(make_trades())]  # 2 raw ids skipped every 10 aggregates
+    out, _ = day_files(rows); a = validate_agg_trades(out, DAY)
+    assert a["errors"] == [] and a["max_raw_id_gap"] == 2 and a["raw_ids_missing"] > 0 and a["raw_ids_missing_pct"] > 0
 
 
 def test_kline_validator_catches_missing_minute_and_bad_ohlc(day_files):
@@ -98,7 +105,7 @@ def test_cross_check_detects_trades_that_disagree_with_klines(tmp_path, monkeypa
         zp = tmp_path / f"{ds}.zip"; zp.write_bytes(zipped("x.csv", text))
         zip_to_parquet(zp, DATASETS[ds], ingest.parquet_path(ds, "BTCUSDT", DAY, tmp_path))
     r = validate_day("BTCUSDT", DAY, tmp_path)
-    assert not r["ok"] and any("volume_mismatch" in e for e in r["cross_check"]["errors"])
+    assert not r["ok"] and any("volume_mismatch" in e for e in r["cross_check"]["errors"]) and r["cross_check"]["day_volume_diff"] > 0
     zp = tmp_path / "k.zip"; zp.write_bytes(zipped("k.csv", klines_csv(rows)))
     zip_to_parquet(zp, DATASETS["klines_1m"], ingest.parquet_path("klines_1m", "BTCUSDT", DAY, tmp_path))
     assert validate_day("BTCUSDT", DAY, tmp_path)["ok"]
@@ -137,3 +144,14 @@ def test_ingest_day_catalog_entry(tmp_path):
     e = ingest_day(c, "aggTrades", "BTCUSDT", DAY, root=tmp_path)
     assert e["status"] == "converted" and e["rows"] == 50 and e["zip_sha256"] == sha and e["checksum_verified"] and len(e["parquet_sha256"]) == 64
     assert ingest_day(_client(lambda r: httpx.Response(404)), "aggTrades", "BTCUSDT", date(2026, 10, 2), root=tmp_path)["status"] == "missing_upstream"
+
+
+def test_cross_check_tolerates_an_aggregate_bucketed_across_a_minute_boundary(tmp_path, monkeypatch):
+    from app.history import ingest, validate
+    rows = make_trades(); monkeypatch.setattr(ingest, "ROOT", tmp_path); monkeypatch.setattr(validate, "ROOT", tmp_path)
+    near = next(i for i, x in enumerate(rows) if x[5] // 60000 != rows[0][5] // 60000) - 1  # last trade of minute 0
+    moved = [(*x[:5], x[5] + 100 if i == near else x[5], x[6]) for i, x in enumerate(rows)]  # same trade stamped 100 ms later => next minute
+    kl = klines_csv(rows)  # exchange put it in the original minute
+    for ds, text in (("aggTrades", agg_csv(moved)), ("klines_1m", kl)):
+        zp = tmp_path / f"{ds}.zip"; zp.write_bytes(zipped("x.csv", text)); zip_to_parquet(zp, DATASETS[ds], ingest.parquet_path(ds, "BTCUSDT", DAY, tmp_path))
+    assert validate_day("BTCUSDT", DAY, tmp_path)["cross_check"]["errors"] == []

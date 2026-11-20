@@ -1,0 +1,4 @@
+# Historical-data tooling only (app/history). NOT installed in the live Docker image.
+-r requirements.txt
+duckdb==2.0.0
+pyarrow==26.0.1

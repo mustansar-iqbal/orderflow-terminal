@@ -85,6 +85,21 @@ def cmd_report(a: argparse.Namespace) -> int:
         out[ds] = {"days": len(es), "rows": n, "parquet_MB": round(b / 1e6, 1), "zip_MB": round(z / 1e6, 1), "parquet_vs_zip": round(b / z, 3),
                    "avg_parquet_MB_per_day": round(b / len(es) / 1e6, 2), "extrapolated_GB_per_year": round(b / len(es) * 365 / 1e9, 2),
                    "bytes_per_row": round(b / n, 2), "validated_ok_days": sum(1 for e in es if e.get("validated_ok"))}
+    # coverage: a day is USABLE only if every requested dataset converted AND validated; everything else is quarantined with its reasons
+    usable, quarantined = [], {}
+    for d in days(a.start, a.end):
+        es = [cat["days"].get(key(ds, a.symbol, d)) for ds in a.datasets]
+        why = [m for e in es if e for m in e.get("validation", {}).get("errors", [])]
+        why += [m for e in es[:1] if e for m in (e.get("cross_check") or {}).get("errors", [])]
+        if any(e is None or e["status"] != "converted" for e in es): quarantined[d.isoformat()] = ["not converted / missing upstream"]
+        elif any(not e.get("validated_ok") for e in es): quarantined[d.isoformat()] = list(dict.fromkeys(why)) or ["not validated"]
+        else: usable.append(d)
+    ranges: list[list[str]] = []
+    for d in usable:
+        if ranges and date.fromisoformat(ranges[-1][1]) == d - timedelta(days=1): ranges[-1][1] = d.isoformat()
+        else: ranges.append([d.isoformat(), d.isoformat()])
+    out["coverage"] = {"symbol": a.symbol, "requested_days": (a.end - a.start).days + 1, "usable_days": len(usable), "usable_ranges": ranges,
+                       "quarantined": quarantined, "aggTrades_id_chain_errors": cat.get("chain_errors", {}).get(a.symbol, "not validated")}
     print(json.dumps(out, indent=1)); return 0
 
 
