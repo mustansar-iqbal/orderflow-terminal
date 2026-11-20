@@ -1,83 +1,119 @@
-"""Dataset coverage catalog (JSON, atomic writes) + CLI.   python -m app.history.cli ingest|validate|report --symbol BTCUSDT --start 2026-10-01 --end 2026-10-31"""
+"""CLI.  python -m app.history.cli ingest|validate|report|batch|catalog-db --symbol BTCUSDT --start 2026-10-01 --end 2026-10-31"""
 from __future__ import annotations
 
 import argparse
 import json
-import os
 import sys
 from datetime import date, datetime, timedelta, timezone
-from pathlib import Path
 
 import httpx
 
-from .ingest import DATASETS, ROOT, ingest_day, parquet_path
+from .catalog import CATALOG, DATASET_NAMES, apply_validation, coverage, days, disk_usage, export_duckdb, key, load, now, save
+from .ingest import DATASETS, ROOT, ingest_day, parquet_path, restore_raw
 from .validate import validate_chain, validate_day
 
-CATALOG = ROOT / "catalog.json"
+# Expectations measured on BTCUSDT 2026-10 (31 days): zip 13.0 MB/day + parquet 8.5 MB/day for aggTrades+klines. A batch above 2x this is "materially exceeding".
+EXPECTED_MB_PER_DAY = 22.0
+STOP_FACTOR, MIN_FREE_GB, MAX_BAD_DAY_FRACTION, MAX_CONSECUTIVE_ERRORS = 2.0, 20.0, 0.10, 3
 
 
-def load(path: Path = CATALOG) -> dict:
-    return json.loads(path.read_text()) if path.exists() else {"schema": 1, "days": {}}
+def batch_stop_reason(batch_days: int, bad_days: int, bytes_added: int, free_bytes: int, consecutive_errors: int) -> str | None:
+    """Pure decision: should the batch driver halt and ask a human?"""
+    if consecutive_errors >= MAX_CONSECUTIVE_ERRORS: return f"{consecutive_errors} consecutive ingest errors"
+    if free_bytes < MIN_FREE_GB * 1e9: return f"free disk {free_bytes / 1e9:.1f} GB < {MIN_FREE_GB} GB"
+    if batch_days and bytes_added / batch_days / 1e6 > STOP_FACTOR * EXPECTED_MB_PER_DAY:
+        return f"storage {bytes_added / batch_days / 1e6:.1f} MB/day > {STOP_FACTOR}x expected {EXPECTED_MB_PER_DAY} MB/day"
+    if batch_days >= 10 and bad_days / batch_days > MAX_BAD_DAY_FRACTION: return f"{bad_days}/{batch_days} days failed validation (> {MAX_BAD_DAY_FRACTION:.0%}) — widespread, not isolated"
+    return None
 
 
-def save(cat: dict, path: Path = CATALOG) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_suffix(".tmp")
-    tmp.write_text(json.dumps(cat, indent=1, sort_keys=True))
-    os.replace(tmp, path)
-
-
-def days(start: date, end: date):
-    d = start
-    while d <= end:
-        yield d
-        d += timedelta(days=1)
-
-
-def key(dataset: str, symbol: str, d: date) -> str:
-    return f"{dataset}/{symbol}/{d.isoformat()}"
-
-
-def cmd_ingest(a: argparse.Namespace) -> int:
-    cat, bad = load(), 0
+def ingest_range(symbol: str, start: date, end: date, datasets, cat: dict) -> tuple[int, int]:
+    """Resumable: converted days are skipped (raw zip restored+verified if missing); nothing already converted is ever rewritten. Returns (errors, consecutive_errors)."""
+    errors = consecutive = 0
     with httpx.Client(timeout=httpx.Timeout(60, connect=15), follow_redirects=True) as c:
-        for d in days(a.start, a.end):
-            for ds in a.datasets:
-                k = key(ds, a.symbol, d)
-                if k in cat["days"] and cat["days"][k].get("status") == "converted" and parquet_path(ds, a.symbol, d).exists() and not a.force:
-                    continue
+        for d in days(start, end):
+            for ds in datasets:
+                k, e = key(ds, symbol, d), cat["days"].get(key(ds, symbol, d))
                 try:
-                    cat["days"][k] = ingest_day(c, ds, a.symbol, d, keep_zip=a.keep_zip)
-                except Exception as e:  # noqa: BLE001 — recorded in the catalog, reported, exit code non-zero
-                    cat["days"][k] = {"dataset": ds, "symbol": a.symbol, "date": d.isoformat(), "status": "error", "error": f"{type(e).__name__}: {e}"}
-                    bad += 1
+                    if e and e.get("status") == "converted" and parquet_path(ds, symbol, d).exists():
+                        if not e.get("raw_verified"):
+                            e["raw_verified"] = restore_raw(c, ds, symbol, d, e["zip_sha256"]); e["raw_verified_at"] = now()
+                            print(f"{k}: raw source {e['raw_verified']}", flush=True)
+                            if e["raw_verified"] != "ok": errors += 1
+                            save(cat)
+                        continue
+                    if e and e.get("status") == "missing_upstream":
+                        continue
+                    new = ingest_day(c, ds, symbol, d)
+                    if new["status"] == "converted": new["raw_verified"], new["raw_verified_at"] = "ok", now()
+                    cat["days"][k] = new; consecutive = 0
+                except Exception as ex:  # noqa: BLE001 — recorded in the catalog and reported; never silently skipped
+                    cat["days"][k] = {"dataset": ds, "symbol": symbol, "date": d.isoformat(), "status": "error", "error": f"{type(ex).__name__}: {ex}"}
+                    errors += 1; consecutive += 1
                 e = cat["days"][k]
                 print(f"{k}: {e['status']}" + (f" {e['rows']:,} rows {e['parquet_bytes'] / 1e6:.2f} MB" if e["status"] == "converted" else f" {e.get('error', '')}"), flush=True)
                 save(cat)
-    return 1 if bad else 0
+                if consecutive >= MAX_CONSECUTIVE_ERRORS: return errors, consecutive
+    return errors, consecutive
 
 
-def cmd_validate(a: argparse.Namespace) -> int:
-    cat, agg_chain, bad = load(), [], 0
-    for d in days(a.start, a.end):
-        if key("aggTrades", a.symbol, d) not in cat["days"]:
-            print(f"{d}: not ingested"); bad += 1; continue
-        r = validate_day(a.symbol, d)
-        for ds in ("aggTrades", "klines_1m"):
-            ent = cat["days"].get(key(ds, a.symbol, d))
-            if ent: ent["validation"] = r[ds]; ent["cross_check"] = r.get("cross_check"); ent["validated_ok"] = r["ok"]
-        if "first_id" in r["aggTrades"]: agg_chain.append((d, r["aggTrades"]))
-        print(f"{d}: {'OK' if r['ok'] else 'FAIL'}" + "".join(f"\n   {s}: {m}" for s, v in r.items() if isinstance(v, dict) for m in v["errors"]), flush=True)
+def validate_range(symbol: str, start: date, end: date, cat: dict, quiet: bool = False) -> int:
+    chain_in, bad = [], 0
+    for d in days(start, end):
+        if key("aggTrades", symbol, d) not in cat["days"] or cat["days"][key("aggTrades", symbol, d)]["status"] != "converted":
+            if not quiet: print(f"{d}: not ingested / unavailable")
+            bad += 1; continue
+        r = validate_day(symbol, d)
+        apply_validation(cat, symbol, d, r)
+        if "first_id" in r["aggTrades"]: chain_in.append((d, r["aggTrades"]))
+        if not quiet or not r["ok"]:
+            print(f"{d}: {'OK' if r['ok'] else 'QUARANTINED'}" + "".join(f"\n   {s}: {m}" for s, v in r.items() if isinstance(v, dict) for m in v["errors"]), flush=True)
         bad += not r["ok"]
-    chain = validate_chain(agg_chain)
-    cat["chain_errors"] = {a.symbol: chain}
-    for m in chain: print("CHAIN:", m)
+    cat.setdefault("chain_errors", {})[symbol] = validate_chain(chain_in)
+    for m in cat["chain_errors"][symbol]: print("CHAIN:", m)
     save(cat)
-    return 1 if bad or chain else 0
+    return bad
 
 
-def cmd_report(a: argparse.Namespace) -> int:
-    cat = load(); out = {}
+def month_chunks(start: date, end: date):
+    d = start
+    while d <= end:
+        nxt = (d.replace(day=1) + timedelta(days=32)).replace(day=1)
+        yield d, min(end, nxt - timedelta(days=1)); d = nxt
+
+
+def cmd_ingest(a) -> int:
+    cat = load(); err, _ = ingest_range(a.symbol, a.start, a.end, a.datasets, cat); return 1 if err else 0
+
+
+def cmd_validate(a) -> int:
+    cat = load(); bad = validate_range(a.symbol, a.start, a.end, cat); return 1 if bad or cat["chain_errors"][a.symbol] else 0
+
+
+def cmd_batch(a) -> int:
+    """For each symbol (independently) and calendar month: ingest -> validate -> measure disk -> evaluate stop conditions. Resumable at any point."""
+    cat = load()
+    for symbol in a.symbols:
+        for s, e in month_chunks(a.start, a.end):
+            before = disk_usage(); n = (e - s).days + 1
+            print(f"=== {symbol} {s}..{e}", flush=True)
+            _, consec = ingest_range(symbol, s, e, DATASET_NAMES, cat)
+            bad = validate_range(symbol, s, e, cat, quiet=True)
+            after = disk_usage(); added = (after["raw_bytes"] + after["parquet_bytes"]) - (before["raw_bytes"] + before["parquet_bytes"])
+            fresh = sum(1 for d in days(s, e) if cat["days"].get(key("aggTrades", symbol, d), {}).get("ingested_at", "") >= a.started)
+            rec = {"symbol": symbol, "start": s.isoformat(), "end": e.isoformat(), "days": n, "newly_ingested_days": fresh, "bad_days": bad, "bytes_added": added,
+                   "raw_bytes_total": after["raw_bytes"], "parquet_bytes_total": after["parquet_bytes"], "free_bytes": after["free_bytes"], "at": now()}
+            cat.setdefault("batches", []).append(rec); save(cat)
+            print(f"batch done: {json.dumps(rec)}", flush=True)
+            why = batch_stop_reason(fresh or n, bad, added, after["free_bytes"], consec)
+            if why: print(f"STOP: {why}", flush=True); return 3
+    for symbol in a.symbols:  # final full-range pass so cross-month id continuity is checked too
+        validate_range(symbol, a.start, a.end, cat, quiet=True)
+    return 0
+
+
+def cmd_report(a) -> int:
+    cat = load(); out: dict = {}
     for ds in a.datasets:
         es = [cat["days"][k] for d in days(a.start, a.end) if (k := key(ds, a.symbol, d)) in cat["days"] and cat["days"][k]["status"] == "converted"]
         if not es: continue
@@ -85,35 +121,25 @@ def cmd_report(a: argparse.Namespace) -> int:
         out[ds] = {"days": len(es), "rows": n, "parquet_MB": round(b / 1e6, 1), "zip_MB": round(z / 1e6, 1), "parquet_vs_zip": round(b / z, 3),
                    "avg_parquet_MB_per_day": round(b / len(es) / 1e6, 2), "extrapolated_GB_per_year": round(b / len(es) * 365 / 1e9, 2),
                    "bytes_per_row": round(b / n, 2), "validated_ok_days": sum(1 for e in es if e.get("validated_ok"))}
-    # coverage: a day is USABLE only if every requested dataset converted AND validated; everything else is quarantined with its reasons
-    usable, quarantined = [], {}
-    for d in days(a.start, a.end):
-        es = [cat["days"].get(key(ds, a.symbol, d)) for ds in a.datasets]
-        why = [m for e in es if e for m in e.get("validation", {}).get("errors", [])]
-        why += [m for e in es[:1] if e for m in (e.get("cross_check") or {}).get("errors", [])]
-        if any(e is None or e["status"] != "converted" for e in es): quarantined[d.isoformat()] = ["not converted / missing upstream"]
-        elif any(not e.get("validated_ok") for e in es): quarantined[d.isoformat()] = list(dict.fromkeys(why)) or ["not validated"]
-        else: usable.append(d)
-    ranges: list[list[str]] = []
-    for d in usable:
-        if ranges and date.fromisoformat(ranges[-1][1]) == d - timedelta(days=1): ranges[-1][1] = d.isoformat()
-        else: ranges.append([d.isoformat(), d.isoformat()])
-    out["coverage"] = {"symbol": a.symbol, "requested_days": (a.end - a.start).days + 1, "usable_days": len(usable), "usable_ranges": ranges,
-                       "quarantined": quarantined, "aggTrades_id_chain_errors": cat.get("chain_errors", {}).get(a.symbol, "not validated")}
+    out["coverage"] = coverage(cat, a.symbol, a.start, a.end, a.datasets)
     print(json.dumps(out, indent=1)); return 0
+
+
+def cmd_catalog_db(a) -> int:
+    export_duckdb(load(), ROOT / "catalog.duckdb"); print(f"wrote {ROOT / 'catalog.duckdb'}"); return 0
 
 
 def main() -> int:
     p = argparse.ArgumentParser(prog="history")
-    p.add_argument("cmd", choices=["ingest", "validate", "report"])
-    p.add_argument("--symbol", default="BTCUSDT")
-    p.add_argument("--start", type=date.fromisoformat, required=True)
-    p.add_argument("--end", type=date.fromisoformat, required=True)
+    p.add_argument("cmd", choices=["ingest", "validate", "report", "batch", "catalog-db"])
+    p.add_argument("--symbol", default="BTCUSDT"); p.add_argument("--symbols", nargs="+", default=["BTCUSDT", "ETHUSDT"])
+    p.add_argument("--start", type=date.fromisoformat); p.add_argument("--end", type=date.fromisoformat)
     p.add_argument("--datasets", nargs="+", default=list(DATASETS), choices=list(DATASETS))
-    p.add_argument("--force", action="store_true"); p.add_argument("--keep-zip", action="store_true")
-    a = p.parse_args()
-    if a.end >= datetime.now(timezone.utc).date(): sys.exit("end date must be a complete past UTC day (the archive publishes the previous day)")
-    return {"ingest": cmd_ingest, "validate": cmd_validate, "report": cmd_report}[a.cmd](a)
+    a = p.parse_args(); a.started = now()
+    if a.cmd != "catalog-db":
+        if not (a.start and a.end): sys.exit("--start and --end are required")
+        if a.end >= datetime.now(timezone.utc).date(): sys.exit("end date must be a complete past UTC day (the archive publishes the previous day)")
+    return {"ingest": cmd_ingest, "validate": cmd_validate, "report": cmd_report, "batch": cmd_batch, "catalog-db": cmd_catalog_db}[a.cmd](a)
 
 
 if __name__ == "__main__":

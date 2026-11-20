@@ -155,3 +155,89 @@ def test_cross_check_tolerates_an_aggregate_bucketed_across_a_minute_boundary(tm
     for ds, text in (("aggTrades", agg_csv(moved)), ("klines_1m", kl)):
         zp = tmp_path / f"{ds}.zip"; zp.write_bytes(zipped("x.csv", text)); zip_to_parquet(zp, DATASETS[ds], ingest.parquet_path(ds, "BTCUSDT", DAY, tmp_path))
     assert validate_day("BTCUSDT", DAY, tmp_path)["cross_check"]["errors"] == []
+
+
+# ---- Phase 1b: quarantine, coverage, no-overwrite, stop conditions -------------------------------------------------
+import json  # noqa: E402
+
+import duckdb  # noqa: E402
+
+from app.history.catalog import apply_validation, coverage, day_state, export_duckdb, key  # noqa: E402
+from app.history.cli import batch_stop_reason  # noqa: E402
+
+
+def _cat(*dates, bad=()):
+    cat = {"days": {}}
+    for d in dates:
+        for ds in ("aggTrades", "klines_1m"):
+            cat["days"][f"{ds}/BTCUSDT/{d}"] = {"dataset": ds, "symbol": "BTCUSDT", "date": d, "status": "converted", "rows": 1, "zip_bytes": 1, "parquet_bytes": 1}
+    return cat
+
+
+def _res(ok, errs=()):
+    return {"aggTrades": {"errors": list(errs), "warnings": []}, "klines_1m": {"errors": [], "warnings": []}, "cross_check": {"errors": []}, "ok": ok}
+
+
+def test_quarantine_is_explicit_sticky_and_reported(tmp_path):
+    cat = _cat("2026-10-26", "2026-10-27", "2026-10-28"); D = lambda s: date.fromisoformat(s)  # noqa: E731
+    for d, r in (("2026-10-26", _res(True)), ("2026-10-27", _res(False, ["raw trade-id hole"])), ("2026-10-28", _res(True))):
+        apply_validation(cat, "BTCUSDT", D(d), r, reports=tmp_path)
+    s, why = day_state(cat, "BTCUSDT", D("2026-10-27"))
+    assert s == "QUARANTINED" and "raw trade-id hole" in why[0]
+    assert cat["days"]["aggTrades/BTCUSDT/2026-10-27"]["quarantine"]["state"] == "QUARANTINED"
+    cov = coverage(cat, "BTCUSDT", D("2026-10-26"), D("2026-10-28"))
+    assert cov["usable_ranges"] == [["2026-10-26", "2026-10-26"], ["2026-10-28", "2026-10-28"]] and cov["not_usable"]["2026-10-27"]["state"] == "QUARANTINED"
+    apply_validation(cat, "BTCUSDT", D("2026-10-27"), _res(True), reports=tmp_path)  # re-validation passes (e.g. rule loosened) ...
+    assert day_state(cat, "BTCUSDT", D("2026-10-27"))[0] == "QUARANTINED"           # ... but release needs explicit approval
+    assert json.loads((tmp_path / "validation/BTCUSDT/2026-10-27.json").read_text())["ok"] is True  # report files are written per day
+
+
+def test_unvalidated_or_missing_days_are_never_usable():
+    cat = _cat("2026-10-26"); assert day_state(cat, "BTCUSDT", date(2026, 10, 26))[0] == "NOT_INGESTED"
+    assert day_state(cat, "BTCUSDT", date(2026, 10, 25))[0] == "NOT_INGESTED"
+    cat["days"]["aggTrades/BTCUSDT/2026-10-26"]["status"] = "missing_upstream"; assert day_state(cat, "BTCUSDT", date(2026, 10, 26))[0] == "MISSING_UPSTREAM"
+
+
+def test_duckdb_catalog_islands(tmp_path):
+    ds = [f"2026-10-{i:02d}" for i in range(1, 8)]; cat = _cat(*ds)
+    for d in ds: apply_validation(cat, "BTCUSDT", date.fromisoformat(d), _res(d != "2026-10-04", ["boom"] if d == "2026-10-04" else []), reports=tmp_path)
+    export_duckdb(cat, tmp_path / "c.duckdb"); con = duckdb.connect(str(tmp_path / "c.duckdb"), read_only=True)
+    assert [tuple(map(str, r)) for r in con.execute("select first_day,last_day,days from coverage_islands").fetchall()] == [("2026-10-01", "2026-10-03", "3"), ("2026-10-05", "2026-10-07", "3")]
+    assert con.execute("select state, count(*) from days where dataset='aggTrades' group by 1 order by 1").fetchall() == [("QUARANTINED", 1), ("USABLE", 6)]
+
+
+def test_ingest_refuses_to_overwrite_existing_parquet(tmp_path):
+    out = tmp_path / "parquet/aggTrades/BTCUSDT/2026-10-01.parquet"; out.parent.mkdir(parents=True); out.write_bytes(b"validated")
+    with pytest.raises(FileExistsError):
+        ingest_day(_client(lambda r: httpx.Response(404)), "aggTrades", "BTCUSDT", DAY, root=tmp_path)
+    assert out.read_bytes() == b"validated"
+
+
+def test_ingest_keeps_source_zip_and_checksum(tmp_path):
+    body = zipped("x.csv", agg_csv(make_trades(20))); sha = hashlib.sha256(body).hexdigest()
+    c = _client(lambda r: httpx.Response(200, text=f"{sha}  f.zip") if r.url.path.endswith(".CHECKSUM") else httpx.Response(200, content=body))
+    ingest_day(c, "aggTrades", "BTCUSDT", DAY, root=tmp_path)
+    assert (tmp_path / "raw/aggTrades/BTCUSDT/2026-10-01.zip").read_bytes() == body and sha in (tmp_path / "raw/aggTrades/BTCUSDT/2026-10-01.zip.CHECKSUM").read_text()
+
+
+def test_restore_raw_detects_upstream_drift_and_never_touches_parquet(tmp_path):
+    from app.history.ingest import restore_raw
+    body = zipped("x.csv", agg_csv(make_trades(5))); sha = hashlib.sha256(body).hexdigest()
+    mk = lambda payload, pub: _client(lambda r: httpx.Response(200, text=f"{pub}  f.zip") if r.url.path.endswith(".CHECKSUM") else httpx.Response(200, content=payload))  # noqa: E731
+    assert restore_raw(mk(body, sha), "aggTrades", "BTCUSDT", DAY, sha, root=tmp_path) == "ok"
+    (tmp_path / "raw/aggTrades/BTCUSDT/2026-10-01.zip").unlink()
+    other = zipped("x.csv", agg_csv(make_trades(6))); osha = hashlib.sha256(other).hexdigest()
+    assert restore_raw(mk(other, osha), "aggTrades", "BTCUSDT", DAY, sha, root=tmp_path) == "source_drift"
+    assert (tmp_path / "raw/aggTrades/BTCUSDT/2026-10-01.zip.drifted").exists()
+
+
+@pytest.mark.parametrize("args,expect", [
+    ((31, 0, 31 * 22_000_000, 100e9, 0), None),                # healthy
+    ((31, 1, 31 * 22_000_000, 100e9, 0), None),                # one isolated bad day (like 10-27) does not stop the run
+    ((31, 4, 31 * 22_000_000, 100e9, 0), "failed validation"),  # widespread
+    ((31, 0, 31 * 60_000_000, 100e9, 0), "storage"),           # > 2x expected
+    ((31, 0, 31 * 22_000_000, 10e9, 0), "free disk"),
+    ((31, 0, 0, 100e9, 3), "consecutive"),
+])
+def test_batch_stop_conditions(args, expect):
+    r = batch_stop_reason(*args); assert (r is None) if expect is None else (expect in r)

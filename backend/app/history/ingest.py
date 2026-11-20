@@ -112,18 +112,39 @@ def zip_to_parquet(zip_path: Path, spec: Spec, out: Path, row_group_rows: int = 
     return rows
 
 
-def ingest_day(client: httpx.Client, dataset: str, symbol: str, day: date, root: Path = ROOT, keep_zip: bool = False) -> dict:
-    """Download + verify + convert one day. Returns a catalog entry (no validation yet). Idempotent: an existing Parquet is not rewritten."""
+def ingest_day(client: httpx.Client, dataset: str, symbol: str, day: date, root: Path = ROOT) -> dict:
+    """Download + verify + convert one day. Returns a catalog entry (no validation yet).
+    Never overwrites: refuses if the Parquet already exists. The source zip and its published .CHECKSUM are ALWAYS kept under raw/ for audit."""
     spec, d = DATASETS[dataset], day.isoformat()
     out = parquet_path(dataset, symbol, day, root)
+    if out.exists():
+        raise FileExistsError(f"{out} exists — refusing to overwrite validated data (needs explicit approval)")
     entry = {"dataset": dataset, "symbol": symbol, "date": d, "source": "data.binance.vision/futures/um/daily"}
     zip_path = root / "raw" / dataset / symbol / f"{d}.zip"
+    zip_path.unlink(missing_ok=True)  # raw file is re-downloadable and unverified until the checksum passes
     got = download(client, f"{BASE}/{spec.url.format(s=symbol, d=d)}", zip_path)
     if got is None:
-        return {**entry, "status": "missing_upstream"}
+        return {**entry, "status": "missing_upstream", "ingested_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())}
+    zip_path.with_suffix(".zip.CHECKSUM").write_text(f"{got[1]}  {BASE}/{spec.url.format(s=symbol, d=d)}\n")
     entry.update(zip_sha256=got[0], zip_bytes=zip_path.stat().st_size, checksum_verified=True)
     entry["rows"] = zip_to_parquet(zip_path, spec, out)
-    entry.update(parquet_sha256=sha256_file(out), parquet_bytes=out.stat().st_size, pyarrow=pa.__version__, status="converted")
-    if not keep_zip:
-        zip_path.unlink(missing_ok=True)
+    entry.update(parquet_sha256=sha256_file(out), parquet_bytes=out.stat().st_size, pyarrow=pa.__version__, status="converted",
+                 ingested_at=time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()))
     return entry
+
+
+def restore_raw(client: httpx.Client, dataset: str, symbol: str, day: date, expected_sha: str, root: Path = ROOT) -> str:
+    """Re-download the source zip of an already-converted day (kept for audit) WITHOUT touching the Parquet, and compare it with the checksum
+    recorded at ingestion. Returns 'ok' | 'source_drift' (upstream bytes changed since ingestion) | 'missing_upstream'."""
+    spec, d = DATASETS[dataset], day.isoformat()
+    zip_path = root / "raw" / dataset / symbol / f"{d}.zip"
+    if zip_path.exists() and sha256_file(zip_path) == expected_sha:
+        return "ok"
+    got = download(client, f"{BASE}/{spec.url.format(s=symbol, d=d)}", zip_path)
+    if got is None:
+        return "missing_upstream"
+    if got[0] != expected_sha:
+        zip_path.replace(zip_path.with_suffix(".zip.drifted"))  # keep both versions for investigation
+        return "source_drift"
+    zip_path.with_suffix(".zip.CHECKSUM").write_text(f"{got[1]}  {BASE}/{spec.url.format(s=symbol, d=d)}\n")
+    return "ok"
