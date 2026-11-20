@@ -6,7 +6,9 @@ export type SignalKind = "bullDiv" | "bearDiv" | "buyAbsorb" | "sellAbsorb" | "e
  *  failed = price did follow through, so the absorption reading was wrong. Neither is a statement about hidden/iceberg orders. */
 export type SignalStatus = "potential" | "confirmed" | "failed";
 export interface Signal { kind: SignalKind; i: number; t: number; price: number; status: SignalStatus; detail: string; detectedAt: number }
-export interface FlowCfg { lookback: number; deltaZ: number; maxMoveAtr: number; confirm: number; pivot: number; divLookback: number; minCvdPct: number; absorb: boolean; diverge: boolean }
+export interface FlowCfg { lookback: number; deltaZ: number; maxMoveAtr: number; confirm: number; pivot: number; divLookback: number; minCvdPct: number; absorb: boolean; diverge: boolean;
+  /** Backtests: the divergence volume baseline uses only candles up to each signal's `detectedAt` (default off = original whole-series mean, live behaviour unchanged). */
+  causal?: boolean }
 export const DEFAULT_FLOW: FlowCfg = { lookback: 50, deltaZ: 1.5, maxMoveAtr: 0.35, confirm: 2, pivot: 3, divLookback: 40, minCvdPct: 5, absorb: true, diverge: true };
 
 export const KIND_LABEL: Record<SignalKind, string> = {
@@ -69,14 +71,16 @@ export function detectFlow(all: readonly Kline[], cfg: FlowCfg): Signal[] {
   }
 
   if (cfg.diverge) {
-    const { highs, lows } = pivots(k, cfg.pivot), avgVol = mean(k.map((x) => x[5]));
+    const { highs, lows } = pivots(k, cfg.pivot), wholeMean = mean(k.map((x) => x[5]));
+    const cumVol: number[] = []; k.reduce((a, x, j) => (cumVol[j] = a + x[5]), 0);
+    const avgVolAt = (i2: number) => { if (!cfg.causal) return wholeMean; const d = Math.min(n - 1, i2 + cfg.pivot); return cumVol[d] / (d + 1); };
     const scan = (idx: number[], bear: boolean) => {
       for (let j = 1; j < idx.length; j++) {
         const i1 = idx[j - 1], i2 = idx[j];
         if (i2 - i1 > cfg.divLookback) continue;
         const priceHigher = bear ? k[i2][2] > k[i1][2] : k[i2][3] < k[i1][3];
         const cvdDiff = bear ? cvd[i1] - cvd[i2] : cvd[i2] - cvd[i1]; // positive = CVD diverges from price
-        const need = (cfg.minCvdPct / 100) * avgVol * (i2 - i1);
+        const need = (cfg.minCvdPct / 100) * avgVolAt(i2) * (i2 - i1);
         if (priceHigher && cvdDiff > 0 && cvdDiff >= need)
           out.push({ kind: bear ? "bearDiv" : "bullDiv", i: i2, t: k[i2][0], price: bear ? k[i2][2] : k[i2][3], status: "confirmed", detectedAt: i2 + cfg.pivot,
             detail: `price ${bear ? "higher high" : "lower low"} (${(bear ? k[i1][2] : k[i1][3])} → ${(bear ? k[i2][2] : k[i2][3])}) but CVD ${bear ? "lower" : "higher"} by ${cvdDiff.toFixed(1)} (min ${need.toFixed(1)}) over ${i2 - i1} bars; pivot confirmed ${cfg.pivot} bars later` });

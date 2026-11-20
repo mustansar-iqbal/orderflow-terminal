@@ -7,7 +7,9 @@ import { KIND_LABEL, type Zone } from "./sr";
 export type CtxState = "Bullish" | "Bearish" | "Neutral" | "Conflicting evidence" | "Insufficient data";
 /** bias: +1 bullish reading, -1 bearish reading, 0 neutral/informational, null = data unavailable (excluded from the vote). */
 export interface CtxFactor { id: string; name: string; bias: 1 | 0 | -1 | null; reading: string; detail: string }
-export interface CtxCfg { imbalance: number; trendBars: number; nearPct: number; recentMin: number; minFactors: number }
+/** `pointInTime` (backtests; default off = unchanged live behaviour): only information knowable at the last closed candle may influence the result —
+ *  signals not yet detected, and trades/liquidations stamped after `now`, are dropped, and signal `status` (confirmed/failed is decided by LATER candles) is never consulted. */
+export interface CtxCfg { imbalance: number; trendBars: number; nearPct: number; recentMin: number; minFactors: number; pointInTime?: boolean }
 export const DEFAULT_CTX: CtxCfg = { imbalance: 0.15, trendBars: 50, nearPct: 0.3, recentMin: 15, minFactors: 3 };
 export interface CtxInput { klines: readonly Kline[]; imbalance: number | null; bookFresh: boolean; zones: Zone[] | null; trades: LargeTrade[]; liqs: Liq[]; signals: Signal[]; now: number }
 export interface CtxResult { state: CtxState; summary: string; factors: CtxFactor[]; bull: number; bear: number }
@@ -20,6 +22,11 @@ const sgn = (x: number): 1 | -1 | 0 => (x > 0 ? 1 : x < 0 ? -1 : 0);
  *  It describes conditions — it is NOT a trade recommendation or a probability. */
 export function marketContext(i: CtxInput, cfg: CtxCfg): CtxResult {
   const f: CtxFactor[] = [], k = i.klines.slice(0, -1); // closed candles only
+  if (cfg.pointInTime) {
+    const last = k.length - 1;
+    i = { ...i, trades: i.trades.filter((t) => t.ts <= i.now), liqs: i.liqs.filter((l) => l.ts <= i.now),
+      signals: i.signals.filter((s) => s.detectedAt <= last).map((s) => ({ ...s, status: "potential" as const })) };
+  }
   const add = (id: string, name: string, bias: CtxFactor["bias"], reading: string, detail: string) => f.push({ id, name, bias, reading, detail });
   const n = k.length, N = Math.min(cfg.trendBars, n);
 
