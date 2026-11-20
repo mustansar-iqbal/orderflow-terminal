@@ -8,6 +8,9 @@ import { Kline, LiqOverlays, live, useStore } from "../store";
 import LiqOverlay from "./LiqOverlay";
 import SrOverlay from "./SrOverlay";
 import FootprintLayer, { FootprintBar } from "./FootprintLayer";
+import ProfileLayer from "./ProfileLayer";
+import LevelsLayer from "./LevelsLayer";
+import AuctionMenu from "./AuctionMenu";
 import DrawingCanvas from "./DrawingCanvas";
 import DrawingToolbar from "./DrawingToolbar";
 import { IndicatorLegend, IndicatorOverlays, IndicatorPanes } from "./IndicatorLayer";
@@ -203,6 +206,10 @@ export default function PriceChart({ showDelta = true }: { showDelta?: boolean }
     ts().scrollToPosition(rightOff, true);
     window.setTimeout(() => { const t = s.current?.c1.timeScale(); if (t && !input.gesture && Math.abs(t.scrollPosition() - rightOff) < 1) t.scrollToPosition(rightOff, false); }, 1050); // library skips the animation's last frame
   };
+  /** Visible time range -> stored for the fixed-range profile / anchored VWAP. */
+  const visibleSpan = () => { const r = ts().getVisibleLogicalRange(); if (!r || !k.length) return null; const i0 = Math.max(0, Math.ceil(r.from)), i1 = Math.min(k.length - 1, Math.floor(r.to)); return i1 >= i0 ? { from: k[i0][0], to: k[i1][0] + INTERVAL_MS[interval] } : null; };
+  const fixVisible = () => { const v = visibleSpan(); if (v) { useSettings.getState().set("vp.fixedFrom", v.from); useSettings.getState().set("vp.fixedTo", v.to); } };
+  const anchorVwap = () => { const v = visibleSpan(); if (v) useSettings.getState().set("lv.avwapFrom", v.from); };
   const resetView = () => ts().setVisibleLogicalRange(viewRange(k.length, defBars, rightOff));
   const zoom = (f: number) => { const r = ts().getVisibleLogicalRange(); if (!r) return; const mid = (r.from + r.to) / 2, h = Math.max(10, ((r.to - r.from) / 2) * f); ts().setVisibleLogicalRange({ from: mid - h, to: mid + h }); };
   const { histStatus, histMsg, lastKlineAt, snapshotReady } = useStore(), feed = useFeedStatus(), now = useNow(1000);
@@ -213,7 +220,7 @@ export default function PriceChart({ showDelta = true }: { showDelta?: boolean }
 
   return (
     <div ref={root} className="flex flex-col h-full relative overflow-hidden">
-      <div className="absolute top-1.5 left-3 z-10 mono text-xs flex flex-wrap gap-x-3 pointer-events-none">
+      <div className={`absolute left-3 z-10 mono text-xs flex flex-wrap gap-x-3 pointer-events-none ${fpOn ? "top-[34px]" : "top-1.5"}`}>
         <b className="text-slate-100 text-sm font-sans">{symbol} · {interval} · Binance Futures</b>
         {cur && <>
           <span>O <b className={col}>{cur[1].toFixed(p)}</b></span><span>H <b className={col}>{cur[2].toFixed(p)}</b></span>
@@ -223,7 +230,7 @@ export default function PriceChart({ showDelta = true }: { showDelta?: boolean }
           <span>Δ <b className={klineDelta(cur[5], cur[6]) >= 0 ? "text-up" : "text-down"}>{fmtV(klineDelta(cur[5], cur[6]))}</b></span>
         </>}
       </div>
-      <div className="absolute top-1.5 right-20 z-10 flex gap-1 text-[11px]">
+      <div className={`absolute right-20 z-10 flex gap-1 text-[11px] ${fpOn ? "top-[34px]" : "top-1.5"}`}>
         {OVERLAYS.map(([key, label, tip]) => (
           <button key={key} title={tip} aria-pressed={ov[key]} onClick={() => { const n = { ...ov, [key]: !ov[key] }; localStorage.setItem("liqOverlays", JSON.stringify(n)); useStore.getState().set({ liqOverlays: n }); }}
             className={`px-1.5 rounded border ${ov[key] ? "border-accent text-accent bg-bg/80" : "border-line text-slate-500 bg-bg/60 hover:text-white"}`}>{label}</button>
@@ -232,6 +239,7 @@ export default function PriceChart({ showDelta = true }: { showDelta?: boolean }
           <button key={key} title={tip} aria-pressed={sov[key]} onClick={() => { const n = { ...sov, [key]: !sov[key] }; localStorage.setItem("srOverlays", JSON.stringify(n)); useStore.getState().set({ srOverlays: n }); }}
             className={`px-1.5 rounded border ${sov[key] ? "border-emerald-500 text-emerald-400 bg-bg/80" : "border-line text-slate-500 bg-bg/60 hover:text-white"}`}>{label}</button>
         ))}
+        <AuctionMenu onFixVisible={fixVisible} onAnchorVwap={anchorVwap} />
         <button title="Indicator library" className="px-1.5 rounded border border-line text-slate-300 bg-bg/80 hover:text-white" onClick={() => useUi.getState().open("ind")}>Indicators</button>
         <button title="Show / hide the drawing toolbar" aria-pressed={drawBar} className={`px-1.5 rounded border ${drawBar ? "border-accent text-accent bg-bg/80" : "border-line text-slate-500 bg-bg/60"}`} onClick={() => useSettings.getState().set("draw.toolbar", !drawBar)}>Draw</button>
         <button title="Settings" className="px-1.5 rounded border border-line text-slate-300 bg-bg/80 hover:text-white" onClick={() => useUi.getState().open("settings")}>⚙</button>
@@ -241,6 +249,8 @@ export default function PriceChart({ showDelta = true }: { showDelta?: boolean }
       <div className="relative flex-1 min-h-0 overflow-hidden" style={{ minHeight: `min(${mainMinH}px, ${MAIN_MIN_FRAC * 100}%)` }}>
         <div ref={top} className="absolute inset-0" />
         {api && fpOn && <FootprintLayer chart={api.chart} series={api.series} rev={rev} />}
+        {api && <LevelsLayer chart={api.chart} series={api.series} rev={rev} />}
+        {api && <ProfileLayer chart={api.chart} series={api.series} rev={rev} />}
         {api && <SrOverlay chart={api.chart} series={api.series} rev={rev} />}
         {api && <LiqOverlay chart={api.chart} series={api.series} rev={rev} />}
         {api && <IndicatorOverlays chart={api.chart} rev={rev} />}

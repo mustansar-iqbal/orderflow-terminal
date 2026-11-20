@@ -1,7 +1,7 @@
 import { useStore } from "../../store";
 
 export type V = boolean | number | string | string[];
-export const CATS = ["Chart Settings", "Footprint", "Drawing Tools", "Indicators", "Order Book", "Liquidity Settings", "Support/Resistance", "Liquidations", "Large Trades", "CVD & Delta", "Absorption & Divergence", "Market Context", "Diagnostics", "Workspace & Layout"] as const;
+export const CATS = ["Chart Settings", "Footprint", "Volume Profile", "Order Flow", "Levels", "Drawing Tools", "Indicators", "Order Book", "Liquidity Settings", "Support/Resistance", "Liquidations", "Large Trades", "CVD & Delta", "Absorption & Divergence", "Market Context", "Diagnostics", "Workspace & Layout"] as const;
 export type Cat = (typeof CATS)[number];
 /** Data collection, calculation, visualization and alerts are separate switches so hiding something never starves another feature. */
 export type Stage = "Data" | "Calculation" | "Visualization" | "Alerts";
@@ -54,6 +54,44 @@ export const DEFS: Def[] = [
   c("fp.buyColor", "Footprint", "Buy / ask colour", "#0ecb81"), c("fp.sellColor", "Footprint", "Sell / bid colour", "#f6465d"),
   b("fp.poc", "Footprint", "Visualization", "Highlight each candle's POC", true), b("fp.footer", "Footprint", "Visualization", "Delta / volume footer", true),
   b("fp.strip", "Footprint", "Visualization", "OHLC strip beside each cluster", true, "Exchange candle open/close/high/low drawn at the cluster's left edge"),
+  // Volume profile (built from executed aggTrades only: candles without trade coverage add nothing; price rows follow the Group selector)
+  b("vp.visible", "Volume Profile", "Visualization", "Visible-range profile", false, "Profile of everything currently on screen, anchored to the right edge; follows pan/zoom"),
+  b("vp.session", "Volume Profile", "Visualization", "Session profiles", false, "One profile per UTC session, drawn from the session open"),
+  b("vp.fixed", "Volume Profile", "Visualization", "Fixed-range profile", false, "Range stored with 'Fix to visible' in the Profile menu"),
+  b("vp.composite", "Volume Profile", "Visualization", "Composite profile (last N sessions)", false, "All trades of the last N sessions merged into one profile, drawn at the right edge"),
+  n("vp.compositeDays", "Volume Profile", "Calculation", "Composite: sessions", 5, 2, 30),
+  b("vp.developing", "Volume Profile", "Visualization", "Developing POC / VAH / VAL", false, "Step lines of each session's POC / value area as it builds, candle by candle"),
+  n("vp.sessionHour", "Volume Profile", "Calculation", "Session open (UTC hour)", 0, 0, 23, 1, "0 = UTC day"),
+  n("vp.vaPct", "Volume Profile", "Calculation", "Value area (% of volume)", 70, 50, 95, 1),
+  b("vp.split", "Volume Profile", "Visualization", "Buy / sell split", true, "Off = single volume colour. Per-candle profile is the 'Volume Profile' footprint mode"),
+  n("vp.width", "Volume Profile", "Visualization", "Max profile width (px)", 130, 40, 400, 10),
+  n("vp.opacity", "Volume Profile", "Visualization", "Opacity", 0.5, 0.1, 1, 0.05, undefined, "range"),
+  n("vp.rowPx", "Volume Profile", "Visualization", "Minimum row height (px)", 3, 1, 12, 1, "Finer price rows are merged for drawing; POC / value area are still computed on the full-resolution rows"),
+  b("vp.poc", "Volume Profile", "Visualization", "POC line", true), b("vp.va", "Volume Profile", "Visualization", "VAH / VAL lines", true), b("vp.vaShade", "Volume Profile", "Visualization", "Shade value area", true),
+  b("vp.hvn", "Volume Profile", "Visualization", "High-volume nodes (HVN)", false), b("vp.lvn", "Volume Profile", "Visualization", "Low-volume nodes (LVN)", false),
+  n("vp.hvnRatio", "Volume Profile", "Calculation", "HVN: min volume (× mean row)", 1.5, 1, 5, 0.1), n("vp.lvnRatio", "Volume Profile", "Calculation", "LVN: max volume (× mean row)", 0.5, 0.05, 1, 0.05),
+  b("vp.labels", "Volume Profile", "Visualization", "Price labels on POC / VAH / VAL", true),
+  c("vp.buyColor", "Volume Profile", "Buy colour", "#0ecb81"), c("vp.sellColor", "Volume Profile", "Sell colour", "#f6465d"), c("vp.pocColor", "Volume Profile", "POC colour", "#fcd535"),
+  c("vp.vaColor", "Volume Profile", "VAH / VAL colour", "#38bdf8"), c("vp.hvnColor", "Volume Profile", "HVN colour", "#a78bfa"), c("vp.lvnColor", "Volume Profile", "LVN colour", "#94a3b8"),
+  s("vp.panelSource", "Volume Profile", "Visualization", "Side-panel profile source", "visible", [["visible", "Visible range"], ["session", "Current session"], ["composite", "Composite"], ["fixed", "Fixed range"]], "Used when the right panel shows Volume Profile (Settings → Panels & Layout)"),
+  { key: "vp.fixedFrom", cat: "Volume Profile", stage: "Data", label: "Fixed range start (epoch ms)", type: "num", def: 0, min: 0, max: 4e12, hidden: true },
+  { key: "vp.fixedTo", cat: "Volume Profile", stage: "Data", label: "Fixed range end (epoch ms)", type: "num", def: 0, min: 0, max: 4e12, hidden: true },
+  // Order flow panes
+  s("of.deltaMode", "Order Flow", "Visualization", "Delta pane histogram", "delta", [["delta", "Delta (buy − sell)"], ["pct", "Delta % of volume"], ["buysell", "Buy (up) / sell (down) volume"]], "All zero-centred, from taker-buy volume of the loaded candles"),
+  s("of.paneOrder", "Order Flow", "Visualization", "Delta pane position", "above", [["above", "Above indicator panes"], ["below", "Below indicator panes"]]),
+  b("of.stackedMarks", "Order Flow", "Visualization", "Mark stacked imbalances on the delta pane", false, "▲ stacked buy imbalance / ▼ stacked sell imbalance per candle, from executed trades (uses Footprint ratio / stack settings)"),
+  b("of.tab", "Order Flow", "Visualization", "Show Order Flow tab", true, "Recent candles: delta, delta %, buy / sell volume, stacked imbalances and signals"),
+  n("of.rows", "Order Flow", "Visualization", "Order Flow tab: candles listed", 100, 20, 500, 10),
+  // Levels (computed from loaded candles; UTC day / Monday-UTC week)
+  b("lv.pd", "Levels", "Visualization", "Previous day high / low", false), b("lv.pw", "Levels", "Visualization", "Previous week high / low", false),
+  b("lv.sess", "Levels", "Visualization", "Current session high / low", false),
+  b("lv.ib", "Levels", "Visualization", "Initial balance high / low", false, "High / low of the first N minutes of the session"), n("lv.ibMin", "Levels", "Calculation", "Initial balance: minutes", 60, 5, 240, 5),
+  b("lv.or", "Levels", "Visualization", "Opening range high / low", false), n("lv.orMin", "Levels", "Calculation", "Opening range: minutes", 15, 1, 120, 1),
+  b("lv.avwap", "Levels", "Visualization", "Anchored VWAP", false, "Anchor with 'Anchor VWAP at view start' in the Levels menu. Session VWAP / EMA / SMA are in the Indicators library"),
+  { key: "lv.avwapFrom", cat: "Levels", stage: "Data", label: "Anchored VWAP anchor (epoch ms)", type: "num", def: 0, min: 0, max: 4e12, hidden: true },
+  b("lv.labels", "Levels", "Visualization", "Level labels", true), n("lv.width", "Levels", "Visualization", "Line width", 1, 1, 4),
+  c("lv.pdColor", "Levels", "Previous day colour", "#e0b341"), c("lv.pwColor", "Levels", "Previous week colour", "#f0883e"), c("lv.sessColor", "Levels", "Session colour", "#8b949e"),
+  c("lv.ibColor", "Levels", "Initial balance colour", "#58a6ff"), c("lv.orColor", "Levels", "Opening range colour", "#bc8cff"), c("lv.avwapColor", "Levels", "Anchored VWAP colour", "#ff7b72"),
   // Indicators
   b("ind.enabled", "Indicators", "Calculation", "Calculate & render indicators", true, "Off stops all indicator maths; the list is kept"), n("ind.paneHeight", "Indicators", "Visualization", "Default indicator pane height (px)", 130, 60, 400, 10),
   n("ind.paneMin", "Indicators", "Visualization", "Minimum pane height (px)", 60, 40, 300, 10, "Drag handles cannot shrink a pane below this"), n("ind.paneMax", "Indicators", "Visualization", "Maximum pane height (px)", 400, 100, 800, 10),
@@ -64,6 +102,7 @@ export const DEFS: Def[] = [
   s("ind.scaleValues", "Indicators", "Visualization", "Last-value tags on the price scale", "panes", [["off", "Off"], ["panes", "Pane indicators"], ["all", "All indicators"]], "Primary line of each indicator"),
   // Order book (sorting & filters live in the book's own header and are persisted there)
   b("ws.showBook", "Order Book", "Visualization", "Show order book panel", true, "Sorting, filters, grouping and top-N are in the Order Book header", { }),
+  s("ws.rightMode", "Workspace & Layout", "Visualization", "Right panel content", "book", [["book", "Order book"], ["profile", "Volume profile"], ["both", "Order book + volume profile"]], "Hide the whole panel with the 'Show order book panel' switch"),
   // Liquidity / S&R
   b("sr.walls", "Liquidity Settings", "Visualization", "Show order-book walls on chart", true, undefined, bridgeOv("srOverlays", "walls", "srOverlays")),
   b("sr.wallLabels", "Liquidity Settings", "Visualization", "Wall labels", true, "Off keeps the wall lines but drops their text"),
@@ -109,7 +148,7 @@ export const DEFS: Def[] = [
   m("alert.kinds", "Diagnostics", "Alerts", "Alert channels", ["toast"], [["toast", "On-screen toast"], ["sound", "Beep"]]),
   // Workspace (panel sizes are persisted by the layout hook; visibility/tab/view are settings so presets can drive them)
   b("ws.showBottom", "Workspace & Layout", "Visualization", "Show bottom panel", true), s("ws.view", "Workspace & Layout", "Visualization", "Main view", "chart", [["chart", "Chart"], ["footprint", "Footprint"], ["split", "Chart + Footprint"]], undefined),
-  { key: "ws.tab", cat: "Workspace & Layout", stage: "Visualization", label: "Bottom tab", type: "select", def: "large", hidden: true, options: ["large", "sr", "ctx", "liq", "tape", "diag"].map((v) => ({ v, l: v })) },
+  { key: "ws.tab", cat: "Workspace & Layout", stage: "Visualization", label: "Bottom tab", type: "select", def: "large", hidden: true, options: ["large", "sr", "ctx", "liq", "tape", "of", "diag"].map((v) => ({ v, l: v })) },
 ];
 // ws.view bridges the existing store field (persisted under "view")
 const view = DEFS.find((d) => d.key === "ws.view")!;
