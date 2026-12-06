@@ -30,4 +30,10 @@ secrets/
 /data/
 /backend/data/
 /backtest/runs/
-demo/ai-guard-demo/frames/
+
+# Demos, recordings and local tooling (not part of PRs)
+/demo/
+/ai/demo/
+*.mp4
+*.tsbuildinfo
+.cursor/

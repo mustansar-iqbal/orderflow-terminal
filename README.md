@@ -97,7 +97,7 @@ Standalone, offline-tested pipeline: Binance archive (`data.binance.vision`) →
 * Strict schemas, source-id traceability, metric-claim and unsupported-number guards, direction/conflict gates. Missing/stale/unverified data fails closed to `WAIT`.
 * **PAPER only**, BTCUSDT only, no order path, no keys in code, Bedrock **off by default** (explicit config + manual trigger + confirm dialog; rate-limited).
 * UI pages: AI Intelligence, Agent Workflow, Analysis History.
-* Offline deterministic demo with synthetic data + mock provider: [`ai/demo/README.md`](ai/demo/README.md). Roadmap & requirements: [`ai/ARCHITECTURE_ROADMAP.md`](ai/ARCHITECTURE_ROADMAP.md).
+* Roadmap & requirements: [`ai/ARCHITECTURE_ROADMAP.md`](ai/ARCHITECTURE_ROADMAP.md).
 
 ### 15. Workspace, settings, diagnostics
 * App pages: Dashboard, Order Flow, Order Book, Liquidations, AI Intelligence, Agent Workflow, Analysis History, Backtesting, Strategy Lab, Settings.
