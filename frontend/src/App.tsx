@@ -1,10 +1,7 @@
 import { useEffect, useState } from "react";
-import Alerts from "./components/Alerts";
-import ErrorBoundary, { FaultBanner } from "./components/ErrorBoundary";
-import { InstanceMenu } from "./components/InstanceEditor";
+import ErrorBoundary from "./components/ErrorBoundary";
 import IndicatorsPanel from "./components/IndicatorsPanel";
 import MarketContextPanel from "./components/MarketContextPanel";
-import SettingsModal from "./components/SettingsModal";
 import { useSetting, useSettings } from "./lib/settings/store";
 import Diagnostics from "./components/Diagnostics";
 import { LargeTrades, TapePanel } from "./components/Feeds";
@@ -18,7 +15,6 @@ import SrPanel from "./components/SrPanel";
 import StatusBar from "./components/StatusBar";
 import { DEFAULT_LAYOUT, Splitter, useLayout } from "./lib/layout";
 import { useStore } from "./store";
-import { startWs } from "./ws";
 
 const TABS = [["large", "Large Trades"], ["sr", "Liquidity & S/R Levels"], ["ctx", "Market Context"], ["liq", "Liquidations"], ["tape", "Speed of Tape"], ["of", "Order Flow"], ["diag", "Diagnostics"]] as const;
 type Tab = (typeof TABS)[number][0];
@@ -26,8 +22,8 @@ const btn = "px-2.5 h-6 rounded text-xs border border-line text-slate-400 hover:
 
 const CHART_COL_MIN = 460; // px of window height always kept for header/status bars + chart column; the bottom panel yields first
 
+/** Market Analysis page: the original terminal workspace (chart, footprint layer, indicators, bottom panels, book). Start-up (WebSocket) and global overlays moved to Shell. */
 export default function App() {
-  useEffect(() => startWs(), []);
   const [winH, setWinH] = useState(innerHeight);
   useEffect(() => { const f = () => setWinH(innerHeight); addEventListener("resize", f); return () => removeEventListener("resize", f); }, []);
   const view = useStore((s) => s.view);
@@ -76,7 +72,6 @@ export default function App() {
         </>}
         <ErrorBoundary label="Indicators"><IndicatorsPanel slot="dock" /></ErrorBoundary>
       </div>
-      <Alerts /><FaultBanner /><ErrorBoundary label="Settings"><SettingsModal /></ErrorBoundary><ErrorBoundary label="Indicators"><InstanceMenu /></ErrorBoundary>
     </div>
   );
 }

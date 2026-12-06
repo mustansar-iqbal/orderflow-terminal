@@ -31,11 +31,23 @@ class UpstreamStream:
         self._task: asyncio.Task | None = None
         self._id = 0
         self.last_msg = 0.0
+        self._stopping = False
 
     def start(self) -> None:
         self._task = asyncio.create_task(self._run(), name=f"upstream-{self.name}")
+        self._task.add_done_callback(self._on_done)
+
+    def _on_done(self, task: asyncio.Task) -> None:
+        """The reconnect loop must never end on its own: a silently dead task leaves the feed disconnected forever (seen after a network outage)."""
+        if self._stopping:
+            return
+        err = "cancelled" if task.cancelled() else repr(task.exception())
+        log.error("upstream_task_died_restarting", upstream=self.name, error=err)
+        metrics.last_error = f"{self.name}: reconnect task died ({err}); restarted"
+        self.start()
 
     async def stop(self) -> None:
+        self._stopping = True
         if self._task:
             self._task.cancel()
             await asyncio.gather(self._task, return_exceptions=True)

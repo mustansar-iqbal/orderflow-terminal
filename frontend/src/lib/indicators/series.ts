@@ -15,11 +15,11 @@ export class IndicatorSeries {
   private len = 0; private firstT = 0; private lastT = 0; private gen = -1; private pkey = ""; lastApplied = 0; costMs = 0;
 
   /** `lastValue`: show the latest value on the price scale — for the primary line only (first non-histogram), so multi-line indicators don't stack axis tags. */
-  constructor(private chart: ChartLike, def: IndicatorDef, inst: IndicatorInstance, lastValue = false) {
+  constructor(private chart: ChartLike, def: IndicatorDef, inst: IndicatorInstance, lastValue = false, ignoreForScale?: () => boolean) {
     const primary = (def.lines.find((l) => l.kind !== "hist") ?? def.lines[0]).key;
     try {
       for (const l of def.lines) {
-        const common = { color: inst.colors[l.key] ?? l.color, lastValueVisible: lastValue && l.key === primary, priceLineVisible: false };
+        const common = { color: inst.colors[l.key] ?? l.color, lastValueVisible: lastValue && l.key === primary, priceLineVisible: false, ...(ignoreForScale ? { autoscaleInfoProvider: (base: () => unknown) => (ignoreForScale() ? null : base()) } : {}) };
         this.series[l.key] = l.kind === "hist" ? chart.addHistogramSeries({ ...common, priceFormat: { type: "volume" } })
           : chart.addLineSeries({ ...common, lineWidth: Math.max(1, inst.width), lineStyle: LS[inst.style], crosshairMarkerVisible: false, ...(l.kind === "dots" ? { lineVisible: false, pointMarkersVisible: true, pointMarkersRadius: 2 } : {}) });
       }

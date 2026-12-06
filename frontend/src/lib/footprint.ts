@@ -5,7 +5,7 @@ export interface FpCandle { t: number; levels: Map<number, Cell>; ohlc: number[]
 export type RawTrade = [number, number, number, number, number, number];
 
 export const INTERVAL_MS: Record<string, number> = {
-  "1m": 6e4, "3m": 18e4, "5m": 3e5, "15m": 9e5, "30m": 18e5, "1h": 36e5, "4h": 144e5, "1d": 864e5,
+  "1m": 6e4, "2m": 12e4, "3m": 18e4, "5m": 3e5, "15m": 9e5, "30m": 18e5, "1h": 36e5, "4h": 144e5, "1d": 864e5,
 };
 
 export function applyTrade(candles: Map<number, FpCandle>, tr: RawTrade, intervalMs: number, group: number): void {
@@ -100,6 +100,22 @@ export function detailFor(colW: number, rowH: number, font: number, twoNumbers: 
 export type Coverage = "full" | "partial" | "none";
 export const coverageOf = (candleStart: number, hasTrades: boolean, coverageStart: number | null): Coverage =>
   !hasTrades ? "none" : coverageStart !== null && candleStart < coverageStart ? "partial" : "full";
+
+/** Group-level index of a price, identical to the backend (floor(price/tick), then floor(/group)). The epsilon absorbs float error such as
+ *  62312.7/0.1 = 623126.9999999999, which made `Math.floor(price / (group*tick))` pick the row below for ~20% of exact tick prices. */
+export const levelOf = (price: number, tick: number, group: number): number => Math.floor(Math.floor(price / tick + 1e-9) / group);
+
+/** What a hovered price level means. Never conflates "nothing traded" with "we have no data" or "data may be incomplete". */
+export type LevelKind = "traded" | "no-executions" | "outside-range" | "partial-zero" | "unavailable";
+export interface LevelReadout { kind: LevelKind; bid: number; ask: number; low: number | null; high: number | null }
+export function levelReadout(fp: FpCandle | undefined, lvl: number, tick: number, group: number, cov: Coverage): LevelReadout {
+  const low = fp?.ohlc?.[2] ?? null, high = fp?.ohlc?.[1] ?? null, base = { bid: 0, ask: 0, low, high };
+  if (!fp || cov === "none") return { ...base, kind: "unavailable" };
+  const cell = fp.levels.get(lvl);
+  if (cell) return { ...base, kind: "traded", bid: cell[0], ask: cell[1] };
+  if (low !== null && high !== null && (lvl < levelOf(low, tick, group) || lvl > levelOf(high, tick, group))) return { ...base, kind: "outside-range" };
+  return { ...base, kind: cov === "partial" ? "partial-zero" : "no-executions" };
+}
 
 /** Kline delta from taker-buy volume: buy = takerBuy, sell = volume - takerBuy. */
 export const klineDelta = (volume: number, takerBuy: number) => 2 * takerBuy - volume;

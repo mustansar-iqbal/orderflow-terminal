@@ -95,6 +95,9 @@ def interval_ms(interval: str) -> int:
     return n * {"m": 60_000, "h": 3_600_000, "d": 86_400_000}[unit]
 
 
+MAX_GAP_RANGES = 50
+
+
 class FootprintStore:
     """Per-symbol 1-minute base footprint. Higher intervals are merges of base candles,
     so every interval is derived from the same executed trades (no separate approximation)."""
@@ -109,6 +112,13 @@ class FootprintStore:
         self.coverage_start_ms: int | None = None  # first trade we actually hold
         self.duplicates = 0
         self.gaps = 0
+        self.gap_ranges: list[tuple[int, int]] = []  # (first, last) missing aggTrade ids per gap; bounded, newest kept. Never filled or synthesised
+        self.missing_trades = 0  # total ids inside those gaps (counted even when the range list is truncated)
+        # (first_missing_id, last_missing_id, ts of last observed trade before the gap, ts of first observed trade after it): both timestamps are
+        # real trade timestamps, never derived for the missing trades. Bounded, newest kept; `gap_windows_dropped` > 0 means history is truncated.
+        self.gap_windows: list[tuple[int, int, int, int]] = []
+        self.gap_windows_dropped = 0
+        self.last_trade_ts: int | None = None  # ts of the trade holding `last_agg_id`
         self.total_buy = 0.0
         self.total_sell = 0.0
 
@@ -119,7 +129,11 @@ class FootprintStore:
             return False
         if self.last_agg_id and t.agg_id != self.last_agg_id + 1:
             self.gaps += 1
-        self.last_agg_id = t.agg_id
+            self.missing_trades += t.agg_id - self.last_agg_id - 1
+            self.gap_ranges = [*self.gap_ranges, (self.last_agg_id + 1, t.agg_id - 1)][-MAX_GAP_RANGES:]
+            self.gap_windows_dropped += max(0, len(self.gap_windows) + 1 - MAX_GAP_RANGES)
+            self.gap_windows = [*self.gap_windows, (self.last_agg_id + 1, t.agg_id - 1, self.last_trade_ts, t.ts)][-MAX_GAP_RANGES:]
+        self.last_agg_id, self.last_trade_ts = t.agg_id, t.ts
         start = t.ts - t.ts % self.BASE_MS
         c = self.candles.get(start)
         if c is None:
@@ -134,6 +148,15 @@ class FootprintStore:
         else:
             self.total_sell += t.qty
         return True
+
+    @property
+    def gap_windows_complete(self) -> bool:
+        """True only if every gap ever counted is still listed in `gap_windows` (nothing evicted)."""
+        return self.gap_windows_dropped == 0
+
+    def gap_windows_view(self) -> list[dict]:
+        """JSON view. `ts_certain` is False when the boundary timestamps cannot bound the missing trades (prev > next, or non-positive)."""
+        return [{"first_id": a, "last_id": b, "prev_ts": p, "next_ts": n, "ts_certain": 0 < p <= n} for a, b, p, n in self.gap_windows]
 
     def aggregate(self, interval: str, group: int = 1, limit: int = 200) -> list[FootprintCandle]:
         ms = interval_ms(interval)

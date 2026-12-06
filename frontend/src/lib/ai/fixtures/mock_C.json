@@ -1,0 +1,429 @@
+{
+ "analysis_run_id": "90f63da6fc2a4de684fb59f719e45596",
+ "snapshot_id": "snap_1dbbc4982e82454fa99e30f7fcd27d65",
+ "schema_version": "2",
+ "decision_time": "2026-11-25T10:07:30Z",
+ "created_at": "2026-11-25T19:44:04.382842Z",
+ "status": "WAIT",
+ "wait_reasons": [
+  "trader proposed LONG but orderflow is insufficient_data (directional bias must be bullish): forced to WAIT, proposal withheld"
+ ],
+ "data_quality": {
+  "timeframes": [
+   {
+    "timeframe": "1m",
+    "candles_available": true,
+    "candle_count": 29,
+    "candles_complete": false,
+    "candles_stale": false,
+    "footprint_verified": 0,
+    "footprint_incomplete": 0,
+    "footprint_unverified": 29,
+    "footprint_id_gaps": 3,
+    "footprint_missing_buckets": 0
+   },
+   {
+    "timeframe": "2m",
+    "candles_available": true,
+    "candle_count": 29,
+    "candles_complete": false,
+    "candles_stale": false,
+    "footprint_verified": 0,
+    "footprint_incomplete": 0,
+    "footprint_unverified": 29,
+    "footprint_id_gaps": 3,
+    "footprint_missing_buckets": 0
+   },
+   {
+    "timeframe": "3m",
+    "candles_available": true,
+    "candle_count": 29,
+    "candles_complete": false,
+    "candles_stale": false,
+    "footprint_verified": 0,
+    "footprint_incomplete": 0,
+    "footprint_unverified": 29,
+    "footprint_id_gaps": 3,
+    "footprint_missing_buckets": 0
+   },
+   {
+    "timeframe": "5m",
+    "candles_available": true,
+    "candle_count": 29,
+    "candles_complete": false,
+    "candles_stale": false,
+    "footprint_verified": 0,
+    "footprint_incomplete": 0,
+    "footprint_unverified": 29,
+    "footprint_id_gaps": 3,
+    "footprint_missing_buckets": 0
+   },
+   {
+    "timeframe": "15m",
+    "candles_available": true,
+    "candle_count": 29,
+    "candles_complete": false,
+    "candles_stale": false,
+    "footprint_verified": 0,
+    "footprint_incomplete": 0,
+    "footprint_unverified": 29,
+    "footprint_id_gaps": 3,
+    "footprint_missing_buckets": 0
+   },
+   {
+    "timeframe": "1h",
+    "candles_available": true,
+    "candle_count": 29,
+    "candles_complete": false,
+    "candles_stale": false,
+    "footprint_verified": 0,
+    "footprint_incomplete": 0,
+    "footprint_unverified": 29,
+    "footprint_id_gaps": 3,
+    "footprint_missing_buckets": 0
+   },
+   {
+    "timeframe": "4h",
+    "candles_available": true,
+    "candle_count": 29,
+    "candles_complete": false,
+    "candles_stale": false,
+    "footprint_verified": 0,
+    "footprint_incomplete": 0,
+    "footprint_unverified": 29,
+    "footprint_id_gaps": 3,
+    "footprint_missing_buckets": 0
+   }
+  ],
+  "last_price_available": true,
+  "order_book_available": false,
+  "liquidations_available": true,
+  "feed_ok": true,
+  "snapshot_errors": [],
+  "notes": [
+   "terminal reports 3 session-wide aggTrade id gap(s): footprint cannot be verified",
+   "order book unavailable or stale: order book not synced in the terminal (live-only; no historical L2 exists)",
+   "funding is latest-only, no history",
+   "observed-only: Binance pushes at most one liquidation snapshot per symbol per second, so this is not a complete record",
+   "memory-only: the terminal loses all events on restart; when observation began is not exposed"
+  ]
+ },
+ "trend": {
+  "direction": "neutral",
+  "trend_strength": "weak",
+  "timeframe_alignment": "aligned",
+  "supporting_evidence": [
+   {
+    "claim": "4h closes moved 0.3% across the last 24 candles (neutral)",
+    "source": "candles:4h"
+   },
+   {
+    "claim": "1h closes are neutral across the last 24 candles",
+    "source": "candles:1h"
+   }
+  ],
+  "contradicting_evidence": [],
+  "data_quality": {
+   "level": "good",
+   "issues": []
+  },
+  "reasoning_summary": "Higher timeframes read neutral: 4h neutral, 1h neutral, 15m neutral; alignment is aligned."
+ },
+ "structure": {
+  "structure_bias": "neutral",
+  "market_condition": "ranging",
+  "events": [],
+  "zones": [
+   {
+    "kind": "support",
+    "timeframe": "15m",
+    "low": 60054.6,
+    "high": 60069.6
+   },
+   {
+    "kind": "resistance",
+    "timeframe": "15m",
+    "low": 60127.1,
+    "high": 60142.1
+   }
+  ],
+  "invalidation_levels": [],
+  "supporting_evidence": [
+   {
+    "claim": "15m range holds between the recent swing low and swing high",
+    "source": "candles:15m"
+   }
+  ],
+  "contradicting_evidence": [],
+  "data_quality": {
+   "level": "good",
+   "issues": []
+  },
+  "reasoning_summary": "No confirmed break of structure: price is ranging between the 15m swing low and swing high."
+ },
+ "orderflow": {
+  "directional_bias": "insufficient_data",
+  "reliable_evidence": [
+   {
+    "claim": "last price is available but carries no orderflow information",
+    "source": "price:last"
+   }
+  ],
+  "incomplete_evidence": [],
+  "unverified_evidence": [
+   {
+    "claim": "5m footprint candles are unverified (session-wide trade id gaps), withheld from evidence",
+    "source": "fp_unverified:5m"
+   }
+  ],
+  "missing_data": [
+   "historical L2 does not exist",
+   "indicators (RSI, EMA, ADX, ATR) are not in the snapshot",
+   "footprint cannot be verified: session-wide aggTrade id gaps are reported",
+   "order book unavailable"
+  ],
+  "data_quality": {
+   "level": "poor",
+   "issues": [
+    "no verified footprint",
+    "no order book"
+   ]
+  },
+  "reasoning_summary": "Footprint is unverified and the book is unavailable, so orderflow cannot support any direction."
+ },
+ "momentum": {
+  "momentum": "neutral",
+  "volatility_regime": "normal",
+  "overextension": "none",
+  "indicators_unavailable": [
+   "RSI",
+   "EMA",
+   "ADX",
+   "ATR"
+  ],
+  "supporting_evidence": [
+   {
+    "claim": "15m and 5m closes both read neutral",
+    "source": "candles:15m"
+   },
+   {
+    "claim": "last price is consistent with the 5m close sequence",
+    "source": "price:last"
+   }
+  ],
+  "contradicting_evidence": [],
+  "data_quality": {
+   "level": "good",
+   "issues": []
+  },
+  "reasoning_summary": "Momentum is neutral on 15m and 5m; no overextension on 1h. Indicators are not in the snapshot."
+ },
+ "bull": {
+  "side": "bull",
+  "thesis": "Weak bull case: no analyst points bullish.",
+  "conviction": "low",
+  "evidence": [
+   {
+    "claim": "no analyst supports this side",
+    "source": "analyst:trend"
+   }
+  ],
+  "required_conditions": [
+   "a verified orderflow shift in this direction"
+  ],
+  "invalidation_conditions": [
+   "a confirmed 15m structure break against the thesis"
+  ],
+  "opposing_evidence_challenged": [],
+  "missing_or_unreliable_data": [
+   "indicators are not in the snapshot",
+   "liquidations are observed-only and incomplete"
+  ],
+  "data_quality": {
+   "level": "good",
+   "issues": []
+  }
+ },
+ "bear": {
+  "side": "bear",
+  "thesis": "Weak bear case: no analyst points bearish.",
+  "conviction": "low",
+  "evidence": [
+   {
+    "claim": "no analyst supports this side",
+    "source": "analyst:trend"
+   }
+  ],
+  "required_conditions": [
+   "a verified orderflow shift in this direction"
+  ],
+  "invalidation_conditions": [
+   "a confirmed 15m structure break against the thesis"
+  ],
+  "opposing_evidence_challenged": [],
+  "missing_or_unreliable_data": [
+   "indicators are not in the snapshot",
+   "liquidations are observed-only and incomplete"
+  ],
+  "data_quality": {
+   "level": "good",
+   "issues": []
+  }
+ },
+ "debate": {
+  "bull_conviction": "low",
+  "bear_conviction": "low",
+  "stronger_side": "balanced",
+  "disagreements": [
+   "bull: Weak bull case: no analyst points bullish.",
+   "bear: Weak bear case: no analyst points bearish."
+  ],
+  "shared_limitations": [
+   "indicators are not in the snapshot",
+   "liquidations are observed-only and incomplete"
+  ]
+ },
+ "trader": null,
+ "withheld_trader_proposal_audit_only": {
+  "decision": "LONG",
+  "entry_low": 60093.2,
+  "entry_high": 60105.2,
+  "stop_loss": 59943.2,
+  "take_profits": [
+   60348.2,
+   60510.2
+  ],
+  "setup_expiry_minutes": 30,
+  "rationale": "Proposal follows the stronger researcher; stop sits at the structure invalidation level.",
+  "supporting_evidence": [
+   {
+    "claim": "structure analyst reads the same direction",
+    "source": "analyst:structure"
+   },
+   {
+    "claim": "researcher with the higher conviction backs the proposal",
+    "source": "researcher:bull"
+   }
+  ],
+  "contradicting_evidence": [
+   {
+    "claim": "orderflow bias is insufficient_data",
+    "source": "analyst:orderflow"
+   }
+  ],
+  "bull_bear_disagreement": "bull low vs bear low; stronger side: balanced",
+  "missing_data_and_limitations": [
+   "indicators are not in the snapshot",
+   "single snapshot opinion only"
+  ],
+  "no_trade_reason": null
+ },
+ "executions": [
+  {
+   "agent": "trend",
+   "status": "ok",
+   "snapshot_id": "snap_1dbbc4982e82454fa99e30f7fcd27d65",
+   "schema_version": "2",
+   "decision_time": "2026-11-25T10:07:30Z",
+   "model_id": "mock-deterministic-v1 (NOT a real model)",
+   "input_tokens": 1530,
+   "output_tokens": 121,
+   "latency_ms": 1420,
+   "error_code": null,
+   "error_detail": null
+  },
+  {
+   "agent": "structure",
+   "status": "ok",
+   "snapshot_id": "snap_1dbbc4982e82454fa99e30f7fcd27d65",
+   "schema_version": "2",
+   "decision_time": "2026-11-25T10:07:30Z",
+   "model_id": "mock-deterministic-v1 (NOT a real model)",
+   "input_tokens": 2450,
+   "output_tokens": 145,
+   "latency_ms": 1710,
+   "error_code": null,
+   "error_detail": null
+  },
+  {
+   "agent": "orderflow",
+   "status": "ok",
+   "snapshot_id": "snap_1dbbc4982e82454fa99e30f7fcd27d65",
+   "schema_version": "2",
+   "decision_time": "2026-11-25T10:07:30Z",
+   "model_id": "mock-deterministic-v1 (NOT a real model)",
+   "input_tokens": 687,
+   "output_tokens": 192,
+   "latency_ms": 1330,
+   "error_code": null,
+   "error_detail": null
+  },
+  {
+   "agent": "momentum",
+   "status": "ok",
+   "snapshot_id": "snap_1dbbc4982e82454fa99e30f7fcd27d65",
+   "schema_version": "2",
+   "decision_time": "2026-11-25T10:07:30Z",
+   "model_id": "mock-deterministic-v1 (NOT a real model)",
+   "input_tokens": 3646,
+   "output_tokens": 130,
+   "latency_ms": 1180,
+   "error_code": null,
+   "error_detail": null
+  },
+  {
+   "agent": "bull",
+   "status": "ok",
+   "snapshot_id": "snap_1dbbc4982e82454fa99e30f7fcd27d65",
+   "schema_version": "2",
+   "decision_time": "2026-11-25T10:07:30Z",
+   "model_id": "mock-deterministic-v1 (NOT a real model)",
+   "input_tokens": 2677,
+   "output_tokens": 134,
+   "latency_ms": 2140,
+   "error_code": null,
+   "error_detail": null
+  },
+  {
+   "agent": "bear",
+   "status": "ok",
+   "snapshot_id": "snap_1dbbc4982e82454fa99e30f7fcd27d65",
+   "schema_version": "2",
+   "decision_time": "2026-11-25T10:07:30Z",
+   "model_id": "mock-deterministic-v1 (NOT a real model)",
+   "input_tokens": 2677,
+   "output_tokens": 134,
+   "latency_ms": 2080,
+   "error_code": null,
+   "error_detail": null
+  },
+  {
+   "agent": "trader",
+   "status": "failed",
+   "snapshot_id": "snap_1dbbc4982e82454fa99e30f7fcd27d65",
+   "schema_version": "2",
+   "decision_time": "2026-11-25T10:07:30Z",
+   "model_id": "mock-deterministic-v1 (NOT a real model)",
+   "input_tokens": 3019,
+   "output_tokens": 195,
+   "latency_ms": 2460,
+   "error_code": "DIRECTIONAL_GATE",
+   "error_detail": "proposal withheld by a code-side gate (see wait_reasons): orderflow bias or other analysts do not support its direction"
+  }
+ ],
+ "model_id": "mock-deterministic-v1 (NOT a real model)",
+ "model_calls": 7,
+ "total_input_tokens": 16686,
+ "total_output_tokens": 1051,
+ "total_latency_ms": 171,
+ "limitations": [
+  "terminal reports 3 session-wide aggTrade id gap(s): footprint cannot be verified",
+  "order book unavailable or stale: order book not synced in the terminal (live-only; no historical L2 exists)",
+  "funding is latest-only, no history",
+  "observed-only: Binance pushes at most one liquidation snapshot per symbol per second, so this is not a complete record",
+  "memory-only: the terminal loses all events on restart; when observation began is not exposed",
+  "203 unverified and 0 incomplete footprint candles were withheld from or labelled in directional evidence",
+  "outputs are opinions on one snapshot, not trade approvals"
+ ],
+ "disclaimer": "Analyst and trader outputs are opinions about one snapshot, not trade approvals. No sizing, risk check or order exists in this phase."
+}

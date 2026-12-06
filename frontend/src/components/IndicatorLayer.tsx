@@ -50,7 +50,7 @@ function useIndicatorSeries(chart: IChartApi | null, inst: IndicatorInstance, re
     if (!res.ok) { bad.current = key; fail(res.error, { params }); return; }
     if (res.ms > SLOW_MS) { bad.current = key; fail(`Too slow (${Math.round(res.ms)} ms per update) — reduce the length or remove it`, { params }); return; }
     try {
-      const s = hd ?? (h.current = new IndicatorSeries(chart as unknown as ChartLike, def, inst, lastValue));
+      const s = hd ?? (h.current = new IndicatorSeries(chart as unknown as ChartLike, def, inst, lastValue, inPane ? undefined : () => getS<boolean>("chart.scaleCandlesOnly")));
       s.apply(res.rows, k, gen, pkey); s.lastApplied = now; s.costMs = res.ms;
       st.setErr(inst.uid, null); st.setNote(inst.uid, res.note ?? null); st.setVal(inst.uid, lastValues(res.rows));
     } catch (e) { // roll back: drop this indicator's series, keep everything else

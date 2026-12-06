@@ -1,6 +1,6 @@
 import { IChartApi, ISeriesApi, Logical, MouseEventParams } from "lightweight-charts";
 import { useEffect, useRef, useState } from "react";
-import { coverageOf, detailFor, fmtQty, FP_MODES, FpCandle, FpMode, Imbalance, imbalanceFor, IMBALANCE_MODES, pocLevel, totals } from "../lib/footprint";
+import { coverageOf, detailFor, fmtQty, FP_MODES, FpCandle, FpMode, Imbalance, imbalanceFor, IMBALANCE_MODES, levelOf, levelReadout, pocLevel, totals } from "../lib/footprint";
 import { getS, useSettings } from "../lib/settings/store";
 import { live, useStore } from "../store";
 
@@ -61,6 +61,11 @@ export default function FootprintLayer({ chart, series, rev }: Props) {
     g.save(); g.beginPath(); g.rect(0, 0, plotW, plotH); g.clip();
     g.font = FONT(fs); g.textBaseline = "middle";
     const hv = hover.current;
+    if (colW < 10) { g.fillStyle = "rgba(252,213,53,0.85)"; g.textAlign = "right"; g.fillText("Footprint cells hidden at this zoom — scroll to zoom in", plotW - 8, plotH - footH - 8); g.textAlign = "left"; }
+    else if (detail !== "text" && rowH > 0) { // wide enough for clusters but rows are too thin to print numbers: tell the user which Group to pick
+      const need = group * (fs + 2) / rowH, sug = [1, 2, 5, 10, 20, 50, 100].find((o) => o >= need) ?? 100;
+      g.fillStyle = "rgba(252,213,53,0.85)"; g.textAlign = "right"; g.fillText(`Rows ${rowH.toFixed(1)}px — too thin for numbers: set Group to ${sug}× or zoom the price axis`, plotW - 8, plotH - footH - 8); g.textAlign = "left";
+    }
 
     for (let i = i0; i <= i1; i++) {
       const kl = k[i], cx = ts.logicalToCoordinate(i as Logical); if (cx === null) continue;
@@ -123,6 +128,7 @@ export default function FootprintLayer({ chart, series, rev }: Props) {
       }
     }
     g.restore();
+    if (hv) { const lines = tipLines(hv.t, hv.lvl, group); setTip((o) => (o && o.lines.join("\n") !== lines.join("\n") ? { ...o, lines } : o)); } // live trades update a hovered forming candle
 
     if (footer) { // per-candle totals from the same trades as the cells (delta = ask - bid)
       g.fillStyle = "rgba(11,14,17,0.94)"; g.fillRect(0, bottom, plotW, footH); g.fillStyle = "#2b3139"; g.fillRect(0, bottom, plotW, 1);
@@ -141,14 +147,14 @@ export default function FootprintLayer({ chart, series, rev }: Props) {
     let q = 0; const go = () => { cancelAnimationFrame(q); q = requestAnimationFrame(() => draw.current()); };
     const ts = chart.timeScale(); ts.subscribeVisibleLogicalRangeChange(go);
     const onMove = (p: MouseEventParams) => {
-      const step = useStore.getState().group * live.tick, prev = hover.current;
+      const group = useStore.getState().group, prev = hover.current;
       if (!p.point || p.time === undefined) { if (prev) { hover.current = null; setTip(null); go(); } return; }
       const t = (p.time as number) * 1000, price = series.coordinateToPrice(p.point.y);
       if (price === null) return;
-      const lvl = Math.floor(price / step);
+      const lvl = levelOf(price, live.tick, group);
       if (prev && prev.t === t && prev.lvl === lvl) { hover.current = { t, lvl, x: p.point.x, y: p.point.y }; setTip((o) => o && { ...o, x: p.point!.x, y: p.point!.y }); return; }
       hover.current = { t, lvl, x: p.point.x, y: p.point.y };
-      setTip({ x: p.point.x, y: p.point.y, lines: tipLines(t, lvl, step) }); go();
+      setTip({ x: p.point.x, y: p.point.y, lines: tipLines(t, lvl, group) }); go();
     };
     chart.subscribeCrosshairMove(onMove);
     const wrap = cv.current!.parentElement!, ro = new ResizeObserver(go); ro.observe(wrap);
@@ -175,14 +181,20 @@ export default function FootprintLayer({ chart, series, rev }: Props) {
   );
 }
 
-/** Hover text for one candle/level. Absent data is stated, not estimated. */
-function tipLines(t: number, lvl: number, step: number): string[] {
-  const iso = new Date(t).toISOString().slice(0, 16).replace("T", " ") + "Z", fp = live.fp.get(t), p = live.precision;
-  const head = `${iso}  ${(lvl * step).toFixed(p)} – ${((lvl + 1) * step).toFixed(p)}`;
-  if (!fp) return [head, "No executed-trade data for this candle", "(outside trade coverage; not estimated)"];
-  const [b, a] = fp.levels.get(lvl) ?? [0, 0], tt = totals(fp), cov = coverageOf(t, true, live.coverageStart);
-  return [head, `bid (aggr. sell) ${fmtQty(b, 3, false)}`, `ask (aggr. buy)  ${fmtQty(a, 3, false)}`, `delta ${fmtQty(a - b, 3, false)}   vol ${fmtQty(a + b, 3, false)}`,
-    `candle Δ ${fmtQty(tt.delta, 3, false)}  V ${fmtQty(tt.volume, 3, false)}  ${fp.trades} trades`, ...(cov === "partial" ? ["◐ partial: candle opened before trade history began"] : [])];
+/** Hover text for one candle/level. Absent data is stated, not estimated; "nothing traded" is told apart from "no data" and "incomplete data". */
+function tipLines(t: number, lvl: number, group: number): string[] {
+  const step = group * live.tick, p = live.precision, fp = live.fp.get(t), cov = coverageOf(t, !!fp, live.coverageStart);
+  const head = `${new Date(t).toISOString().slice(0, 16).replace("T", " ")}Z  ${(lvl * step).toFixed(p)} – ${((lvl + 1) * step).toFixed(p)}`;
+  const r = levelReadout(fp, lvl, live.tick, group, cov);
+  if (r.kind === "unavailable" || !fp) return [head, "No executed-trade data for this candle", "(outside trade coverage; not estimated)"];
+  const tt = totals(fp), range = r.low !== null && r.high !== null ? `${r.low.toFixed(p)} – ${r.high.toFixed(p)}` : "";
+  const level = r.kind === "traded"
+    ? [`bid (aggr. sell) ${fmtQty(r.bid, 3, false)}`, `ask (aggr. buy)  ${fmtQty(r.ask, 3, false)}`, `delta ${fmtQty(r.ask - r.bid, 3, false)}   vol ${fmtQty(r.ask + r.bid, 3, false)}`]
+    : r.kind === "outside-range" ? ["no executions: price outside this candle's traded range", `candle traded ${range}`]
+    : r.kind === "partial-zero" ? ["0 seen here, but trade history is incomplete for this candle", "(this level may have traded before coverage began)"]
+    : ["no executions at this level (0 bid / 0 ask)", `candle traded ${range}`];
+  return [head, ...level, `candle Δ ${fmtQty(tt.delta, 3, false)}  V ${fmtQty(tt.volume, 3, false)}  ${fp.trades} aggTrades`,
+    ...(cov === "partial" ? ["◐ partial: candle opened before trade history began"] : [])];
 }
 
 /** Mode + imbalance controls (everything else lives in Settings → Footprint). */

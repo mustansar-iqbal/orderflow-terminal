@@ -1,12 +1,14 @@
 from __future__ import annotations
 
 import asyncio
+import random
 import time
 from collections import deque
+from collections.abc import Callable
 
 import structlog
 
-from app.binance.rest import BinanceRest
+from app.binance.rest import BinanceRest, UpstreamError
 from app.config import settings
 from app.core.confluence import ZoneEngine
 from app.core.footprint import FootprintStore, Trade, level_of
@@ -17,7 +19,16 @@ from app.core.orderbook import BookState, OrderBook
 from app import persist
 
 log = structlog.get_logger()
-BOOK_RETRY_MIN_S, BOOK_RETRY_MAX_S = 0.5, 5.0  # depth-snapshot retry backoff step / cap
+BOOK_RETRY_MIN_S, BOOK_RETRY_MAX_S = 0.5, 60.0  # depth-snapshot retry: first delay / exponential cap
+BOOK_RETRY_RESTRICTED_MAX_S = 300.0  # cap while Binance answers HTTP 451 (eligibility block): retrying faster cannot help and only adds load
+
+
+def book_backoff_delay(failures: int, restricted: bool = False, rand: Callable[[], float] = random.random) -> float:
+    """Delay before the next depth-snapshot attempt after `failures` consecutive failures (>= 1): MIN * 2^(failures-1), capped, with
+    equal jitter (uniform in [base/2, base]) so it never exceeds the cap and many symbols do not retry in lockstep."""
+    cap = BOOK_RETRY_RESTRICTED_MAX_S if restricted else BOOK_RETRY_MAX_S
+    base = min(cap, BOOK_RETRY_MIN_S * 2 ** min(max(failures, 1) - 1, 20))
+    return base * (0.5 + 0.5 * rand())
 
 
 class SymbolEngine:
@@ -30,12 +41,19 @@ class SymbolEngine:
         self.tick = meta["tick_size"]
         self.store = FootprintStore(self.tick)
         self.book = OrderBook()
-        self.ready = False  # footprint backfill complete
+        self.ready = False  # live pipeline ready: WS trades are applied/broadcast. NOT proof that historical REST backfill succeeded (see backfill_ok)
+        self.backfill_ok: bool | None = None  # None = not attempted yet, True = REST backfill completed, False = it failed (footprint holds live trades only)
+        self.backfill_error = ""
+        self.recovery_ok: bool | None = None  # outcome of the most recent post-reconnect REST gap recovery (None = none needed yet)
+        self.recovery_error = ""
         self._buf: list[Trade] = []
         self._recovering = False
         self.last_price: float | None = None
         self.last_trade_ms = 0
         self.mark: dict | None = None
+        self.last_trade_recv_ms = 0  # local receive time of the newest live aggTrade (price freshness is judged on this, never on REST backfill)
+        self.bbo: dict | None = None  # best bid/ask from the bookTicker stream
+        self.stages: dict[str, dict] = {}  # per-stream-type last exchange / local receive time + count: tells which stage of the pipeline is silent
         self.large: deque = deque(maxlen=200)
         self._tape: deque = deque()  # (ts, qty, is_buy) for last 60s
         self._prev_delta_rate = 0.0
@@ -45,11 +63,34 @@ class SymbolEngine:
         self.book_dirty = False
         self._book_task: asyncio.Task | None = None
         self.book_error = ""  # last depth-snapshot failure while unsynced; "" when healthy
+        self.book_error_kind = ""  # classification of that failure (upstream_restricted, upstream_timeout, ..., snapshot_race); "" when healthy
+        self.book_failures = 0  # consecutive failed snapshot attempts (drives the backoff); reset only by a successful sync
+        self.book_retry_in_s = 0.0  # delay chosen for the next attempt (diagnostic)
         self._sr_task: asyncio.Task | None = None
         self.zones: ZoneEngine | None = None  # liquidity & S/R confluence (created on first trade price)
 
+    # ---------- price pipeline ----------
+    def touch(self, stage: str, exch_ms: int, recv_ms: int) -> None:
+        st = self.stages.setdefault(stage, {"exch_ms": 0, "recv_ms": 0, "count": 0})
+        st["exch_ms"], st["recv_ms"], st["count"] = exch_ms, recv_ms, st["count"] + 1
+
+    def on_book_ticker(self, d: dict, recv_ms: int) -> None:
+        self.bbo = {"bid": float(d["b"]), "bid_qty": float(d["B"]), "ask": float(d["a"]), "ask_qty": float(d["A"]), "ts": d.get("T") or d.get("E", 0)}
+        self.touch("bookTicker", d.get("E", 0), recv_ms)
+
+    def on_mark(self, d: dict, recv_ms: int) -> None:
+        self.mark = {"mark": float(d["p"]), "index": float(d["i"]), "funding": float(d["r"]), "next_funding": d["T"], "ts": d["E"]}
+        self.touch("markPrice", d["E"], recv_ms)
+
+    def price_block(self) -> dict:
+        """Everything the UI needs to show *which* price it displays and how fresh it is. `last` is the last executed aggTrade price."""
+        return {"last": self.last_price, "last_trade_ms": self.last_trade_ms, "last_trade_recv_ms": self.last_trade_recv_ms,
+                "mark": self.mark, "bbo": self.bbo, "tick": self.tick, "precision": self.meta["price_precision"], "source": "aggTrade",
+                "stages": self.stages}
+
     # ---------- trades ----------
-    def on_agg_trade(self, d: dict) -> None:
+    def on_agg_trade(self, d: dict, recv_ms: int | None = None) -> None:
+        self.touch("aggTrade", d.get("E", 0), recv_ms if recv_ms is not None else int(time.time() * 1000))
         t = Trade(d["a"], d["T"], float(d["p"]), float(d["q"]), bool(d["m"]))
         metrics.trades_in += 1
         if not self.ready or self._recovering:
@@ -75,6 +116,7 @@ class SymbolEngine:
         if persist.writer:
             persist.writer.add(self.symbol, t)
         self.last_price, self.last_trade_ms = t.price, t.ts
+        self.last_trade_recv_ms = int(time.time() * 1000)
         self._feed_flow(t)
         self._tape.append((t.ts, t.qty, t.is_buy))
         self.out_trades.append([t.agg_id, t.ts, t.price, t.qty, int(t.buyer_is_maker), level_of(t.price, self.tick)])
@@ -91,7 +133,9 @@ class SymbolEngine:
             latest = (await self.rest.agg_trades(self.symbol))[-1]["a"]
             from_id = max(0, latest - settings.footprint_backfill_trades)
             await self._page_from(from_id)
-        except Exception as e:  # footprint stays empty but live stream continues; coverage reflects reality
+            self.backfill_ok, self.backfill_error = True, ""
+        except Exception as e:  # footprint keeps only what was loaded + live trades; coverage reflects reality, and backfill_ok says it failed
+            self.backfill_ok, self.backfill_error = False, str(e)
             log.error("backfill_failed", symbol=self.symbol, error=str(e))
             metrics.last_error = f"backfill {self.symbol}: {e}"
         self._drain_buffer()
@@ -132,7 +176,9 @@ class SymbolEngine:
         try:
             if self.store.last_agg_id:
                 await self._page_from(self.store.last_agg_id + 1)
+            self.recovery_ok, self.recovery_error = True, ""
         except Exception as e:
+            self.recovery_ok, self.recovery_error = False, str(e)  # the hole may stay: never reported as recovered
             log.error("recover_failed", symbol=self.symbol, error=str(e))
             metrics.last_error = f"recover {self.symbol}: {e}"
         finally:
@@ -152,22 +198,29 @@ class SymbolEngine:
             self._book_task = asyncio.create_task(self._sync_book())
 
     async def _sync_book(self) -> None:
-        """Retries until synced (capped backoff) instead of giving up: a transient 429/timeout must never leave the book waiting forever.
+        """Single retry loop (guarded by start_book_sync) until synced. Failures back off exponentially with jitter (book_backoff_delay),
+        longer while Binance answers HTTP 451, and the count survives across loops so a flapping reconnect cannot reset the pace; only a
+        successful sync resets it. While unsynced the book is never served (book_msg -> None). Live trades/marks are unaffected.
         The last error is exposed to the UI via `book_error` (cleared on success)."""
-        attempt = 0
         while self.book.state is BookState.WAITING_SNAPSHOT:
+            restricted = False
             try:
                 snap = await self.rest.depth(self.symbol, 1000)
                 if self.book.load_snapshot(snap):
-                    self.book_dirty, self.book_error = True, ""
-                    log.info("book_synced", symbol=self.symbol, snapshot_id=snap["lastUpdateId"], attempts=attempt + 1)
+                    attempts = self.book_failures + 1
+                    self.book_dirty, self.book_error, self.book_error_kind = True, "", ""
+                    self.book_failures, self.book_retry_in_s = 0, 0.0
+                    log.info("book_synced", symbol=self.symbol, snapshot_id=snap["lastUpdateId"], attempts=attempts)
                     return
-                self.book_error = "snapshot older than buffered diffs, retrying"  # not a failure of the exchange, just a race: retry quickly
+                self.book_error, self.book_error_kind = "snapshot older than buffered diffs, retrying", "snapshot_race"  # not an exchange failure
             except Exception as e:
+                restricted = isinstance(e, UpstreamError) and e.restricted
                 self.book_error = f"depth snapshot failed: {e}"
-                log.warning("book_snapshot_failed", symbol=self.symbol, error=str(e), attempt=attempt + 1)
-            attempt += 1
-            await asyncio.sleep(min(BOOK_RETRY_MAX_S, BOOK_RETRY_MIN_S * attempt))
+                self.book_error_kind = e.kind if isinstance(e, UpstreamError) else "error"
+                log.warning("book_snapshot_failed", symbol=self.symbol, error=str(e), classification=self.book_error_kind, failures=self.book_failures + 1)
+            self.book_failures += 1
+            self.book_retry_in_s = book_backoff_delay(self.book_failures, restricted)
+            await asyncio.sleep(self.book_retry_in_s)
 
     def book_msg(self) -> dict | None:
         if self.book.state is not BookState.SYNCED:
@@ -202,15 +255,23 @@ class SymbolEngine:
             "symbol": self.symbol, "tick": self.tick, "group": group, "price_precision": prec,
             "last_agg_id": self.store.last_agg_id, "coverage_start_ms": self.store.coverage_start_ms,
             "ready": self.ready, "duplicates": self.store.duplicates, "gaps": self.store.gaps,
+            # additive: REST history/recovery health and the actual id holes (ready alone only means the live pipeline is running)
+            "backfill_ok": self.backfill_ok, "recovery_ok": self.recovery_ok,
+            "gap_ranges": [list(r) for r in self.store.gap_ranges], "missing_trades": self.store.missing_trades,
+            # additive: per-gap trade-time window; `gap_windows_complete` False => older windows were evicted, so absence of a window proves nothing
+            "gap_windows": self.store.gap_windows_view(), "gap_windows_complete": self.store.gap_windows_complete,
             "footprint": [{"t": c.start, "trades": c.trades, "ohlc": c.ohlc,
                            "levels": [[lvl, b, a] for lvl, (b, a) in sorted(c.levels.items())]} for c in candles],
             "large_trades": list(self.large)[-50:],
-            "book": self.book_msg(), "mark": self.mark,
+            "book": self.book_msg(), "mark": self.mark, "price": self.price_block(),
         }
 
     # ---------- liquidity & S/R confluence ----------
     async def refresh_history(self) -> None:
         """Closed candles only (the forming candle is dropped) -> non-repainting historical zones; plus volume profile."""
+        if not metrics.rest.background_allowed():  # persistent HTTP 451: skip this periodic refresh (one bounded probe per 15 min gets through)
+            log.info("sr_history_paused", symbol=self.symbol, reason="upstream_restricted")
+            return
         try:
             kl = (await self.rest.klines(self.symbol, settings.sr_history_interval, 500))[:-1]
             if self.zones:

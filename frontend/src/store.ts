@@ -12,10 +12,26 @@ export interface LiqDiag { received: number; processed: number; rejected: number
 export interface LiqOverlays { markers: boolean; large: boolean; zones: boolean; clusters: boolean }
 const lsJson = <T,>(k: string, d: T): T => { try { return { ...d, ...JSON.parse(localStorage.getItem(k) ?? "{}") }; } catch { return d; } };
 export interface Stats { trades_per_s: number; vol_per_s: number; buy_per_s: number; sell_per_s: number; delta_per_s: number; delta_accel: number; window_s: number }
+/** Backend price pipeline snapshot (1 Hz): last executed price, best bid/ask, mark/index, and per-stream last event times for stage diagnostics. */
+export interface PriceBlock {
+  last: number | null; last_trade_ms: number; last_trade_recv_ms: number; tick: number; precision: number; source: string;
+  mark: { mark: number; index: number; funding: number; next_funding: number; ts: number } | null;
+  bbo: { bid: number; bid_qty: number; ask: number; ask_qty: number; ts: number } | null;
+  stages: Record<string, { exch_ms: number; recv_ms: number; count: number }>;
+}
+/** Backend overall market-data health (additive; absent on an older backend). WebSocket and Binance REST are reported separately. */
+export interface MarketData {
+  status: "HEALTHY" | "DEGRADED" | "DISCONNECTED"; reasons: string[];
+  websocket: { status: string };
+  rest: { status: "ok" | "unavailable" | "unknown"; last_error: { classification: string; upstream_status: number | null; message: string } | null };
+  order_book: { status: string }; history: { status: string }; backfill: { status: string };
+}
 export interface Status {
+  market_data?: MarketData;
   sent_ms: number; clients: number; queue_util: number; active_symbols: string[]; last_event_ms: number;
   book_state?: string; book_error?: string; last_agg_id?: number; mark?: { mark: number; index: number; funding: number; next_funding: number } | null;
   liq?: LiqDiag;
+  price?: PriceBlock;
   metrics: {
     trades_in: number; events_processed: number; broadcasts: number; duplicates: number; dropped: number; gaps: number;
     reconnects: Record<string, number>; upstream_connected: Record<string, boolean>; last_error: string; uptime_s: number;
@@ -46,10 +62,10 @@ interface State {
   ws: WsState; wsReconnects: number; wsError: string;
   symbol: string; interval: string; group: number; view: "chart" | "footprint" | "split";
   symbols: SymbolMeta[];
-  snapshotReady: boolean; histStatus: HistStatus; histMsg: string; lastKlineAt: number;
+  snapshotReady: boolean; feedReady: boolean; histStatus: HistStatus; histMsg: string; lastKlineAt: number;
   rev: number;
   book: BookMsg | null; stats: Stats | null; status: Status | null; statusAt: number;
-  lastPrice: number | null; lastTradeTs: number; lastEventAt: number; tradesReceived: number; mismatched: number;
+  lastPrice: number | null; lastTradeTs: number; partialKlines: number[]; snapshotPrice: PriceBlock | null; lastEventAt: number; tradesReceived: number; mismatched: number;
   b2fMs: number | null; largeTrades: LargeTrade[]; ltFeed: LtFeed; ltMode: "live" | "historical"; liqs: Liq[]; liqDiag: LiqDiag | null; liqMax: number; liqClearedAt: number; liqSel: Cluster | null; liqOverlays: LiqOverlays; liqCluster: ClusterCfg;
   mark: Status["mark"]; footprintGaps: number;
   zones: ZoneMsg | null; srSel: string | null; srOverlays: SrOverlays;
@@ -60,9 +76,9 @@ interface State {
 export const useStore = create<State>((set) => ({
   ws: "connecting", wsReconnects: 0, wsError: "",
   symbol: localStorage.getItem("symbol") ?? "BTCUSDT", interval: localStorage.getItem("interval") ?? "1m", group: 1, view: (localStorage.getItem("view") as State["view"]) ?? "chart",
-  symbols: [], snapshotReady: false, histStatus: "loading", histMsg: "", lastKlineAt: 0, rev: 0,
+  symbols: [], snapshotReady: false, feedReady: false, histStatus: "loading", histMsg: "", lastKlineAt: 0, rev: 0,
   book: null, stats: null, status: null, statusAt: 0,
-  lastPrice: null, lastTradeTs: 0, lastEventAt: 0, tradesReceived: 0, mismatched: 0, b2fMs: null,
+  lastPrice: null, lastTradeTs: 0, partialKlines: [], snapshotPrice: null, lastEventAt: 0, tradesReceived: 0, mismatched: 0, b2fMs: null,
   largeTrades: [], ltFeed: ltNew(localStorage.getItem("symbol") ?? "BTCUSDT", Date.now()), ltMode: "live", liqs: [], liqDiag: null, liqMax: +(localStorage.getItem("liqMax") ?? 2000), liqClearedAt: 0, liqSel: null,
   liqOverlays: lsJson<LiqOverlays>("liqOverlays", { markers: true, large: true, zones: false, clusters: true }), liqCluster: lsJson<ClusterCfg>("liqCluster", DEFAULT_CLUSTER), mark: null, footprintGaps: 0,
   zones: null, srSel: null, srOverlays: lsJson<SrOverlays>("srOverlays", { zones: true, walls: true, trades: false }),

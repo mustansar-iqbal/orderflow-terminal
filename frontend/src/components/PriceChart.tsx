@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { imbalances, INTERVAL_MS, klineDelta } from "../lib/footprint";
 import { tailSync } from "../lib/klines";
 import { useFeedStatus, useNow } from "../lib/feedStatus";
-import { loadOlder } from "../ws";
+import { loadOlder, subscribe } from "../ws";
 import { Kline, LiqOverlays, live, useStore } from "../store";
 import LiqOverlay from "./LiqOverlay";
 import SrOverlay from "./SrOverlay";
@@ -236,7 +236,7 @@ export default function PriceChart({ showDelta = true }: { showDelta?: boolean }
 
   return (
     <div ref={root} className="flex flex-col h-full relative overflow-hidden">
-      <div className={`absolute left-3 z-10 mono text-xs flex flex-wrap gap-x-3 pointer-events-none ${fpOn ? "top-[34px]" : "top-1.5"}`}>
+      <div className={`absolute left-3 z-10 mono text-xs flex flex-wrap gap-x-3 pointer-events-none max-w-[45%] ${fpOn ? "top-[34px]" : "top-1.5"}`}>
         <b className="text-slate-100 text-sm font-sans">{symbol} · {interval} · Binance Futures</b>
         {cur && <>
           <span>O <b className={col}>{cur[1].toFixed(p)}</b></span><span>H <b className={col}>{cur[2].toFixed(p)}</b></span>
@@ -246,7 +246,7 @@ export default function PriceChart({ showDelta = true }: { showDelta?: boolean }
           <span>Δ <b className={klineDelta(cur[5], cur[6]) >= 0 ? "text-up" : "text-down"}>{fmtV(klineDelta(cur[5], cur[6]))}{cur[5] > 0 && ` (${((100 * klineDelta(cur[5], cur[6])) / cur[5]).toFixed(1)}%)`}</b></span>
         </>}
       </div>
-      <div className={`absolute right-20 z-10 flex gap-1 text-[11px] ${fpOn ? "top-[34px]" : "top-1.5"}`}>
+      <div className={`absolute right-20 z-10 flex flex-wrap justify-end gap-1 text-[11px] max-w-[52%] ${fpOn ? "top-[34px]" : "top-1.5"}`}>
         {OVERLAYS.map(([key, label, tip]) => (
           <button key={key} title={tip} aria-pressed={ov[key]} onClick={() => { const n = { ...ov, [key]: !ov[key] }; localStorage.setItem("liqOverlays", JSON.stringify(n)); useStore.getState().set({ liqOverlays: n }); }}
             className={`px-1.5 rounded border ${ov[key] ? "border-accent text-accent bg-bg/80" : "border-line text-slate-500 bg-bg/60 hover:text-white"}`}>{label}</button>
@@ -272,9 +272,9 @@ export default function PriceChart({ showDelta = true }: { showDelta?: boolean }
         {api && <IndicatorOverlays chart={api.chart} rev={rev} />}
         {api && <DrawingCanvas chart={api.chart} series={api.series} rev={rev} />}
         <DrawingToolbar /><IndicatorLegend />
-        {(!snapshotReady || histStatus === "loading") && <div className="absolute inset-0 z-20 flex items-center justify-center bg-bg/70 text-slate-300 text-sm pointer-events-none">Loading {symbol} {interval} history…</div>}
+        {(histStatus === "loading" || (!snapshotReady && histStatus !== "error")) && <div className="absolute inset-0 z-20 flex items-center justify-center bg-bg/70 text-slate-300 text-sm pointer-events-none">Loading {symbol} {interval} history…</div>}
         {histStatus === "loading-older" && <div className="absolute top-1.5 left-[55%] z-10 text-[11px] text-accent pointer-events-none">loading older candles…</div>}
-        {histStatus === "error" && <div className="absolute top-1.5 left-[55%] z-10 text-[11px] text-down">{histMsg}</div>}
+        {histStatus === "error" && <div className="absolute top-1.5 left-[55%] z-10 text-[11px] text-down">{histMsg} <button className="ml-1 px-1.5 rounded border border-line text-slate-200 bg-bg/80" onClick={() => subscribe()}>Retry</button></div>}
         <div className="absolute bottom-1 left-3 z-10 flex gap-1 text-[11px]">
           {([["−", "Zoom out", () => zoom(1.5)], ["+", "Zoom in", () => zoom(1 / 1.5)], ["Fit", "Fit all loaded candles", () => ts().fitContent()],
             ["Reset view", "Default zoom, latest candle, configured right margin", resetView],

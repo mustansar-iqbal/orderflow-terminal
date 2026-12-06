@@ -32,17 +32,18 @@ function useFeedState() {
 function Stats({ list, scope, setScope }: { list: Liq[]; scope: "ALL" | "SYMBOL"; setScope: (s: "ALL" | "SYMBOL") => void }) {
   const { now } = useFeedState();
   const s = useMemo(() => liqStats(list, now), [list, now - (now % 1000)]);
+  const m = (x: number) => (list.length ? money(x) : "—"); // no observed events = unavailable, never "$0"
   const Item = ({ k, v, c }: { k: string; v: string; c?: string }) => <span className="whitespace-nowrap">{k} <b className={`mono ${c ?? "text-slate-200"}`}>{v}</b></span>;
   return (
     <div className="flex items-center gap-x-4 gap-y-0.5 flex-wrap px-3 py-1 text-xs text-slate-400 border-b border-line/60">
       <button className={btn} onClick={() => setScope(scope === "ALL" ? "SYMBOL" : "ALL")} title="Scope of the statistics">{scope === "ALL" ? "All symbols" : "Selected symbol"}</button>
-      <Item k="observed" v={money(s.total)} />
-      <Item k="LONG liq" v={`${money(s.long)} · ${s.nLong}`} c="text-down" />
-      <Item k="SHORT liq" v={`${money(s.short)} · ${s.nShort}`} c="text-up" />
+      <Item k="observed" v={m(s.total)} />
+      <Item k="LONG liq" v={list.length ? `${money(s.long)} · ${s.nLong}` : "—"} c="text-down" />
+      <Item k="SHORT liq" v={list.length ? `${money(s.short)} · ${s.nShort}` : "—"} c="text-up" />
       <Item k="L/S ratio" v={s.ratio === null ? "—" : s.ratio.toFixed(2)} />
       <Item k="largest" v={s.largest ? `${money(s.largest.usd)} ${s.largest.symbol} ${s.largest.side}` : "—"} c={s.largest ? cls(s.largest.side) : undefined} />
       <span className="text-slate-500">last</span>
-      {(["1m", "5m", "15m", "1h"] as const).map((w) => <Item key={w} k={w} v={money(s.win[w])} />)}
+      {(["1m", "5m", "15m", "1h"] as const).map((w) => <Item key={w} k={w} v={m(s.win[w])} />)}
       <span className="text-slate-600 ml-auto">observed events only, not exchange-wide</span>
     </div>
   );
