@@ -1,0 +1,9 @@
+# AI service only. Separate from backend/requirements.txt; never installed into the live backend env or Docker image.
+# Phase 1: the only provider SDK is boto3 (Bedrock); no exchange SDK, no LLM client.
+fastapi==0.115.6
+uvicorn[standard]==0.34.0
+pydantic==2.10.4
+pydantic-settings==2.7.0
+httpx==0.28.1  # FastAPI TestClient dependency; also the future read-only terminal client
+boto3==1.44.9  # Bedrock Runtime (Converse) provider only; imported solely by orderflow_ai/providers/bedrock.py (enforced by tests)
+pytest==8.3.4
