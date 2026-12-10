@@ -31,7 +31,7 @@ export const DEFS: Def[] = [
   c("chart.bg", "Chart Settings", "Background (default follows light / dark theme)", "#0b0e11"), b("chart.grid", "Chart Settings", "Visualization", "Show grid", true), c("chart.gridColor", "Chart Settings", "Grid colour (default follows theme)", "#1c2128"),
   s("chart.scaleMode", "Chart Settings", "Visualization", "Price scale", 0, [[0, "Normal"], [1, "Logarithmic"], [2, "Percentage"]]),
   s("chart.crosshair", "Chart Settings", "Visualization", "Crosshair", 0, [[0, "Free"], [1, "Magnet to OHLC"]]),
-  b("chart.volume", "Chart Settings", "Visualization", "Volume histogram", true), b("chart.seconds", "Chart Settings", "Visualization", "Show seconds on time axis", false),
+  b("chart.volume", "Chart Settings", "Visualization", "Volume histogram", true), b("chart.candleTimer", "Chart Settings", "Visualization", "Candle close countdown", true, "Time left until the open candle closes, under the last price on the price axis"), b("chart.seconds", "Chart Settings", "Visualization", "Show seconds on time axis", false),
   n("chart.rightOffset", "Chart Settings", "Visualization", "Right margin / future space (bars)", 6, 0, 60, 1, "Space kept right of the newest candle when following live and on Go to Live / Reset view"),
   b("chart.scaleCandlesOnly", "Chart Settings", "Visualization", "Price scale from candles only", true, "On = indicator lines drawn on the price pane (VWAP, MAs, bands) never stretch the price axis, so candles stay full-height. Off = the axis also fits those lines"),
   b("chart.autoFollow", "Chart Settings", "Visualization", "Auto-follow latest candle", true, "Off = new candles never move the view; use Go to Live to return. Live data keeps updating either way"),
