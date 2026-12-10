@@ -13,6 +13,8 @@ import LevelsLayer from "./LevelsLayer";
 import AuctionMenu from "./AuctionMenu";
 import DrawingCanvas from "./DrawingCanvas";
 import DrawingToolbar from "./DrawingToolbar";
+import { alignScales, resetScales, schedule as alignSchedule } from "../lib/alignScales";
+import { setHoverLine, useHoverLine } from "../lib/hoverLine";
 import { IndicatorLegend, IndicatorOverlays, IndicatorPanes } from "./IndicatorLayer";
 import { Splitter } from "../lib/layout";
 import { useIndLayout } from "../lib/indicators/layout";
@@ -43,6 +45,7 @@ const base = {
   timeScale: { timeVisible: true, secondsVisible: false, borderColor: "#2b3139", rightOffset: 6, minBarSpacing: 1, lockVisibleTimeRangeOnResize: true },
   rightPriceScale: { borderColor: "#2b3139" },
 };
+const fmtS = (v: number) => `${v < 0 ? "-" : "+"}${fmtV(Math.abs(v))}`; // signed + K/M for negatives too (fmtV only abbreviates positives)
 const T = (ms: number) => (ms / 1000) as UTCTimestamp;
 const fmtV = (v: number) => (v >= 1e6 ? `${(v / 1e6).toFixed(2)}M` : v >= 1e3 ? `${(v / 1e3).toFixed(2)}K` : v.toFixed(2));
 
@@ -91,6 +94,7 @@ export default function PriceChart({ showDelta = true }: { showDelta?: boolean }
     const delta = c2.addHistogramSeries({ priceScaleId: "left", lastValueVisible: false, priceLineVisible: false });
     const cvd = c2.addLineSeries({ color: "#fcd535", lineWidth: 2, priceScaleId: "right", priceLineVisible: false });
     c2.priceScale("left").applyOptions({ visible: true, borderColor: "#2b3139" });
+    const unalign = [alignScales(c1, { main: true }), alignScales(c2, { ownLeft: true })];
     let lock = false;
     const sync = (from: IChartApi, to: IChartApi, upstream: boolean) => from.timeScale().subscribeVisibleLogicalRangeChange((r) => {
       if (lock || !r || (upstream && !input.gesture)) return; lock = true; to.timeScale().setVisibleLogicalRange(r); lock = false;
@@ -98,6 +102,8 @@ export default function PriceChart({ showDelta = true }: { showDelta?: boolean }
     sync(c1, c2, false); sync(c2, c1, true);
     const onMove = (p: MouseEventParams) => setHover(p.time ? (p.time as number) * 1000 : null);
     c1.subscribeCrosshairMove(onMove); c2.subscribeCrosshairMove(onMove);
+    // the main chart draws its own crosshair; only the pane charts need the shared line
+    c1.subscribeCrosshairMove(() => setHoverLine(null)); c2.subscribeCrosshairMove((p) => setHoverLine(p.time ? (p.time as number) * 1000 : null));
     // The newest candle is followed natively (keeps zoom + right offset) only while Auto-follow is on AND the user is not mid-gesture:
     // a tick during a drag/wheel must never move the chart under the cursor. Whether we are "away from live" is always derived from
     // the actual scroll position, so there is no mode flag that can drift out of sync with what is on screen.
@@ -117,13 +123,13 @@ export default function PriceChart({ showDelta = true }: { showDelta?: boolean }
     };
     s.current = { c1, c2, candle, vol, delta, cvd, key: "", gen: -1, first: 0, len: 0, cvdBase: 0, ck: "", anchor: null, busy: false, away: false, follow, refresh };
     follow();
-    c1.timeScale().subscribeVisibleLogicalRangeChange((r) => { if (r && r.from < LOAD_OLDER_WITHIN) void loadOlder(); refresh(); });
+    c1.timeScale().subscribeVisibleLogicalRangeChange((r) => { if (r && r.from < LOAD_OLDER_WITHIN) void loadOlder(); refresh(); alignSchedule(); });
     setApi({ chart: c1, series: candle });
     return () => {
       clearTimeout(wheelT);
       rootEl.removeEventListener("pointerdown", startGesture, true); rootEl.removeEventListener("wheel", onWheel, true);
       window.removeEventListener("pointerup", endGesture); window.removeEventListener("pointercancel", endGesture);
-      c1.remove(); c2.remove(); s.current = null; setApi(null);
+      unalign.forEach((u) => u()); c1.remove(); c2.remove(); s.current = null; setApi(null);
     };
   }, []);
 
@@ -147,6 +153,7 @@ export default function PriceChart({ showDelta = true }: { showDelta?: boolean }
       c.key = key; c.gen = live.gen;
       c.candle.applyOptions({ priceFormat: { type: "price", precision: prec, minMove } });
       c.busy = true;
+      resetScales(); // new symbol/timeframe: price labels (and so axis widths) can shrink again
       try {
         setAll();
         const r = restoreRange(c.anchor, symbol, k.map((x) => x[0]), INTERVAL_MS[interval], getS<number>("chart.defaultBars") || DEFAULT_BARS, getS<number>("chart.rightOffset"));
@@ -164,6 +171,7 @@ export default function PriceChart({ showDelta = true }: { showDelta?: boolean }
     }
     c.first = k[0][0]; c.ck = ck;
     c.len = k.length;
+    alignSchedule(); // labels may have widened with the new data
     c.refresh(); // new bars can push the newest candle off-screen (no range event fires when the view is held still)
   }, [rev, key, upCol, downCol, barMode]);
 
@@ -229,13 +237,18 @@ export default function PriceChart({ showDelta = true }: { showDelta?: boolean }
   const resetView = () => ts().setVisibleLogicalRange(viewRange(k.length, defBars, rightOff));
   const zoom = (f: number) => { const r = ts().getVisibleLogicalRange(); if (!r) return; const mid = (r.from + r.to) / 2, h = Math.max(10, ((r.to - r.from) / 2) * f); ts().setVisibleLogicalRange({ from: mid - h, to: mid + h }); };
   const { histStatus, histMsg, lastKlineAt, snapshotReady } = useStore(), feed = useFeedStatus(), now = useNow(1000);
-  const [diag, setDiag] = useState(false);
+  const [diag, setDiag] = useState(false), paneHover = useHoverLine();
+  const hoverX = api && paneHover !== null ? api.chart.timeScale().timeToCoordinate(T(paneHover)) : null;
   const cur = (hover !== null ? k.find((x) => x[0] === hover) : undefined) ?? k[k.length - 1];
   const chg = cur ? ((cur[4] - cur[1]) / cur[1]) * 100 : 0, col = cur && cur[4] >= cur[1] ? "text-up" : "text-down";
   const p = live.precision;
+  const hv = paneHover ?? hover, di = k.length ? Math.max(0, hv === null ? k.length - 1 : k.findIndex((x) => x[0] === hv)) : -1; // hovered candle (any pane), else the newest
+  let dCvd = 0; for (let i = 0; i <= di; i++) dCvd += klineDelta(k[i][5], k[i][6]); // same running sum as the CVD line (starts at the first loaded candle)
+  const dp = di >= 0 ? (() => { const x = k[di], d = klineDelta(x[5], x[6]); return { t: x[0], d, pct: x[5] > 0 ? (100 * d) / x[5] : null, cvd: dCvd }; })() : null;
 
   return (
     <div ref={root} className="flex flex-col h-full relative overflow-hidden">
+      {api && hoverX !== null && <div aria-hidden className="absolute top-0 bottom-0 z-10 w-0 border-l border-dotted border-slate-400/70 pointer-events-none" style={{ left: api.chart.priceScale("left").width() + hoverX }} />}
       <div className={`absolute left-3 z-10 mono text-xs flex flex-wrap gap-x-3 pointer-events-none max-w-[45%] ${fpOn ? "top-[34px]" : "top-1.5"}`}>
         <b className="text-slate-100 text-sm font-sans">{symbol} · {interval} · Binance Futures</b>
         {cur && <>
@@ -301,7 +314,10 @@ export default function PriceChart({ showDelta = true }: { showDelta?: boolean }
       <div className={cvdOn ? "shrink-0 relative overflow-hidden" : "hidden"} style={{ height: cvdPx }}>
         <button className="absolute top-1 right-20 z-10 px-1 rounded border border-line text-[11px] text-slate-300 bg-bg/80 hover:text-white" aria-expanded={!cvdFold} title={cvdFold ? "Expand Delta / CVD pane" : "Collapse Delta / CVD pane"}
           onClick={() => useSettings.getState().set("cvd.collapsed", !cvdFold)}>{cvdFold ? "▸" : "▾"}</button>
-        <span className="absolute top-1 left-3 z-10 text-xs text-slate-400 pointer-events-none">Delta (bars) · CVD <span className="text-accent">(line)</span> — taker buy − taker sell, loaded history</span>
+        <span className="absolute top-1 left-3 z-10 mono text-xs text-slate-400 pointer-events-none bg-bg/70 rounded px-1" title="Delta = taker buy − taker sell per candle; CVD = running sum over the loaded candles">
+          Delta{dp && <> <b className={dp.d >= 0 ? "text-up" : "text-down"}>{fmtS(dp.d)}{dp.pct !== null && ` (${dp.pct.toFixed(1)}%)`}</b> · CVD <b className="text-accent">{fmtS(dp.cvd)}</b> · {new Date(dp.t).toLocaleString([], { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" })}</>}
+          {!dp && <> (bars) · CVD <span className="text-accent">(line)</span></>}
+        </span>
         <div ref={bot} className="w-full" style={{ height: cvdH, visibility: cvdFold ? "hidden" : "visible" }} />
       </div>
       {api && hasPanes && rootH > 0 && <Splitter axis="y" value={stackH} min={80} max={stackCap} dir={-1} reset={Math.round(rootH * 0.3)}

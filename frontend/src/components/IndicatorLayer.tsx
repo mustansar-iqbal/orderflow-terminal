@@ -1,4 +1,6 @@
 import { createChart, IChartApi } from "lightweight-charts";
+import { alignScales } from "../lib/alignScales";
+import { setHoverLine } from "../lib/hoverLine";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { INDICATOR_BY_ID, canOverlay, unitOf, type IndicatorInstance } from "../lib/indicators";
 import { useIndLayout } from "../lib/indicators/layout";
@@ -92,8 +94,11 @@ function PaneChart({ main, members, rev }: { main: IChartApi; members: Indicator
     const link = (from: IChartApi, to: IChartApi, upstream: boolean) => { const f = (r: { from: number; to: number } | null) => { if (lock || !r || (upstream && !input.gesture)) return; lock = true; try { to.timeScale().setVisibleLogicalRange(r); } finally { lock = false; } }; from.timeScale().subscribeVisibleLogicalRangeChange(f); return f; };
     const a = link(main, c, false), b = link(c, main, true), r0 = main.timeScale().getVisibleLogicalRange();
     if (r0) c.timeScale().setVisibleLogicalRange(r0);
+    const unalign = alignScales(c);
+    c.subscribeCrosshairMove((p) => setHoverLine(p.time ? (p.time as number) * 1000 : null));
     setChart(c);
     return () => {
+      unalign(); setHoverLine(null);
       // The main chart is torn down before its children when the whole chart view unmounts; unsubscribing from a disposed chart throws, and a throw in cleanup unmounts the app.
       try { main.timeScale().unsubscribeVisibleLogicalRangeChange(a); } catch { /* main chart already disposed: its listeners are gone */ }
       try { c.timeScale().unsubscribeVisibleLogicalRangeChange(b); } catch { /* own chart already disposed */ }
