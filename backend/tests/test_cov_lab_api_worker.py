@@ -125,6 +125,34 @@ async def test_worker_exiting_early_is_reported_with_stderr_tail_and_capped_buff
     assert e.value.info["kind"] == "worker" and "worker exited without a result" in e.value.info["message"]
 
 
+async def test_broken_stdin_pipe_is_swallowed_and_exit_status_reported(stub, monkeypatch):
+    # Deterministic version of the broken-pipe path: whether the OS reports EPIPE for a dying worker depends on timing (it did not on CI).
+    stub("pass")
+    real = asyncio.create_subprocess_exec
+
+    class DeadStdin:
+        def write(self, data):
+            pass
+
+        async def drain(self):
+            raise BrokenPipeError
+
+    class Proc:
+        def __init__(self, p):
+            self.p, self.stdin = p, DeadStdin()
+
+        def __getattr__(self, name):
+            return getattr(self.p, name)
+
+    async def spawn(*a, **k):
+        return Proc(await real(*a, **k))
+
+    monkeypatch.setattr(asyncio, "create_subprocess_exec", spawn)
+    with pytest.raises(ScriptRunError) as e:
+        await run_worker({}, lambda f: None, lambda: False)
+    assert e.value.info["kind"] == "worker"
+
+
 async def test_worker_without_output_or_stderr_has_bare_message(stub):
     stub("import sys; sys.stdin.read()")
     with pytest.raises(ScriptRunError) as e:
