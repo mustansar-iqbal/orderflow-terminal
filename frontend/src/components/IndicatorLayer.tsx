@@ -163,7 +163,7 @@ export function IndicatorLegend() {
   if (!list.length) return null;
   const { main } = groupPanes(list), hidden = list.filter((i) => !i.visible).length, tb = "px-1 hover:text-white";
   return (
-    <div data-nodraw className="absolute left-3 bottom-8 z-30 flex flex-col gap-1 text-[11px] max-w-[75%]"
+    <div data-nodraw className="absolute left-12 bottom-8 z-30 flex flex-col gap-1 text-[11px] max-w-[75%]"
       onDragOver={(e) => { const d = list.find((i) => i.uid === dnd.uid); if (d && d.pane !== "main" && canOverlay(d.id)) e.preventDefault(); }}
       onDrop={(e) => { const d = list.find((i) => i.uid === dnd.uid); if (d && d.pane !== "main" && canOverlay(d.id)) { e.preventDefault(); useIndicators.getState().setPane(d.uid, "main"); } dnd.end(); }}>
       <div className="flex items-center gap-1 self-start rounded border border-line bg-bg/85 px-1 text-slate-400">

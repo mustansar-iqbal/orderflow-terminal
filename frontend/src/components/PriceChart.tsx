@@ -69,7 +69,7 @@ export default function PriceChart({ showDelta = true }: { showDelta?: boolean }
   const upCol = useSetting<string>("chart.up"), downCol = useSetting<string>("chart.down"), bg = useSetting<string>("chart.bg"), gridOn = useSetting<boolean>("chart.grid"), gridCol = useSetting<string>("chart.gridColor");
   const scaleMode = useSetting<number>("chart.scaleMode"), xhair = useSetting<number>("chart.crosshair"), volOn = useSetting<boolean>("chart.volume"), secs = useSetting<boolean>("chart.seconds"), rightOff = useSetting<number>("chart.rightOffset"), autoFollow = useSetting<boolean>("chart.autoFollow"), defBars = useSetting<number>("chart.defaultBars");
   const cvdShow = useSetting<boolean>("cvd.show"), cvdLine = useSetting<boolean>("cvd.line"), cvdBars = useSetting<boolean>("cvd.bars"), absShow = useSetting<boolean>("abs.show"), divShow = useSetting<boolean>("div.show");
-  const signals = useFlowSignals(), drawBar = useSetting<boolean>("draw.toolbar"), mainMinH = useSetting<number>("ind.mainMinH"), panesMaxPct = useSetting<number>("ind.panesMaxPct");
+  const signals = useFlowSignals(), mainMinH = useSetting<number>("ind.mainMinH"), panesMaxPct = useSetting<number>("ind.panesMaxPct");
   const barMode = useSetting<string>("of.deltaMode"), stackedMarks = useSetting<boolean>("of.stackedMarks"), cvdH = useSetting<number>("cvd.height"), root = useRef<HTMLDivElement>(null), stack = useRef<HTMLDivElement>(null), [stackH, setStackH] = useState(0), [rootH, setRootH] = useState(0);
   const indList = useIndicators((x) => x.list), indCustom = useIndLayout((x) => x.custom), indOn = useSetting<boolean>("ind.enabled");
   const cvdFold = useSetting<boolean>("cvd.collapsed"), cvdOn = showDelta && cvdShow, cvdPx = cvdFold ? CVD_BAR_H : cvdH;
@@ -270,7 +270,6 @@ export default function PriceChart({ showDelta = true }: { showDelta?: boolean }
         ))}
         <AuctionMenu onFixVisible={fixVisible} onAnchorVwap={anchorVwap} />
         <button title="Indicator library" className="px-1.5 rounded border border-line text-slate-300 bg-bg/80 hover:text-white" onClick={() => useUi.getState().open("ind")}>Indicators</button>
-        <button title="Show / hide the drawing toolbar" aria-pressed={drawBar} className={`px-1.5 rounded border ${drawBar ? "border-accent text-accent bg-bg/80" : "border-line text-slate-500 bg-bg/60"}`} onClick={() => useSettings.getState().set("draw.toolbar", !drawBar)}>Draw</button>
         <button title="Settings" className="px-1.5 rounded border border-line text-slate-300 bg-bg/80 hover:text-white" onClick={() => useUi.getState().open("settings")}>⚙</button>
         {sel && <button className="px-1.5 rounded border border-line text-slate-300 bg-bg/80" onClick={() => useStore.getState().set({ liqSel: null })} title="Clear cluster highlight">✕ cluster</button>}
       </div>
@@ -288,7 +287,7 @@ export default function PriceChart({ showDelta = true }: { showDelta?: boolean }
         {(histStatus === "loading" || (!snapshotReady && histStatus !== "error")) && <div className="absolute inset-0 z-20 flex items-center justify-center bg-bg/70 text-slate-300 text-sm pointer-events-none">Loading {symbol} {interval} history…</div>}
         {histStatus === "loading-older" && <div className="absolute top-1.5 left-[55%] z-10 text-[11px] text-accent pointer-events-none">loading older candles…</div>}
         {histStatus === "error" && <div className="absolute top-1.5 left-[55%] z-10 text-[11px] text-down">{histMsg} <button className="ml-1 px-1.5 rounded border border-line text-slate-200 bg-bg/80" onClick={() => subscribe()}>Retry</button></div>}
-        <div className="absolute bottom-1 left-3 z-10 flex gap-1 text-[11px]">
+        <div className="absolute bottom-1 left-12 z-10 flex gap-1 text-[11px]">
           {([["−", "Zoom out", () => zoom(1.5)], ["+", "Zoom in", () => zoom(1 / 1.5)], ["Fit", "Fit all loaded candles", () => ts().fitContent()],
             ["Reset view", "Default zoom, latest candle, configured right margin", resetView],
             ["Diag", "Data diagnostics", () => setDiag((v) => !v)]] as [string, string, () => void][]).map(([l, t, f]) => (
@@ -301,7 +300,7 @@ export default function PriceChart({ showDelta = true }: { showDelta?: boolean }
         {away && <button onClick={goLive} title="Jump back to the newest candle (live data kept updating while you were away)"
           className="absolute bottom-9 right-20 z-10 px-3 py-1 text-xs font-semibold rounded-full border border-accent text-accent bg-panel/95 shadow-lg hover:bg-accent hover:text-black">Go to Live ⇥</button>}
         {diag && (
-          <div className="absolute bottom-7 left-3 z-10 mono text-[11px] bg-panel/95 border border-line rounded p-2 leading-5">
+          <div className="absolute bottom-7 left-12 z-10 mono text-[11px] bg-panel/95 border border-line rounded p-2 leading-5">
             {([["symbol", symbol], ["timeframe", interval], ["candles loaded", String(k.length)],
               ["earliest", k.length ? new Date(k[0][0]).toISOString() : "—"], ["latest", k.length ? new Date(k[k.length - 1][0]).toISOString() : "—"],
               ["last WS kline", lastKlineAt ? `${(Math.max(0, now - lastKlineAt) / 1000).toFixed(1)}s ago` : "—"],

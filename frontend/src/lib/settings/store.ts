@@ -11,7 +11,7 @@ export interface Preset { values: Record<string, V>; indIds?: string[]; inds?: I
 
 /** Keys a built-in preset controls. Everything else (colours, thresholds…) is the user's and is never touched by a preset. */
 const MANAGED = { "ws.showBook": true, "ws.showBottom": true, "ws.view": "chart", "ws.tab": "large", "sr.zones": true, "sr.walls": true, "sr.trades": false,
-  "liq.markers": true, "liq.large": true, "liq.zones": false, "liq.clusters": true, "cvd.show": true, "draw.toolbar": true, "chart.volume": true,
+  "liq.markers": true, "liq.large": true, "liq.zones": false, "liq.clusters": true, "cvd.show": true, "chart.volume": true,
   "ws.rightMode": "book", "vp.visible": false, "vp.session": false, "vp.composite": false, "vp.developing": false, "vp.fixed": false, "vp.hvn": false, "vp.lvn": false,
   "lv.pd": false, "lv.pw": false, "lv.sess": false, "lv.ib": false, "lv.or": false, "of.stackedMarks": false, "of.deltaMode": "delta" } as Record<string, V>;
 /** indIds entries may be "id" or "id@group": indicators with the same group share a pane (only when their scales are compatible). */
