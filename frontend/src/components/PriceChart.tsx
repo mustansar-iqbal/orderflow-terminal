@@ -12,6 +12,7 @@ import ProfileLayer from "./ProfileLayer";
 import LevelsLayer from "./LevelsLayer";
 import AuctionMenu from "./AuctionMenu";
 import DrawingCanvas from "./DrawingCanvas";
+import CandleTimer from "./CandleTimer";
 import DrawingToolbar from "./DrawingToolbar";
 import { alignScales, resetScales, schedule as alignSchedule } from "../lib/alignScales";
 import { setHoverLine, useHoverLine } from "../lib/hoverLine";
@@ -286,6 +287,7 @@ export default function PriceChart({ showDelta = true }: { showDelta?: boolean }
         {api && <LiqOverlay chart={api.chart} series={api.series} rev={rev} />}
         {api && <IndicatorOverlays chart={api.chart} rev={rev} />}
         {api && <DrawingCanvas chart={api.chart} series={api.series} rev={rev} />}
+        {api && <CandleTimer series={api.series} rev={rev} />}
         <DrawingToolbar /><IndicatorLegend />
         {(histStatus === "loading" || (!snapshotReady && histStatus !== "error")) && <div className="absolute inset-0 z-20 flex items-center justify-center bg-bg/70 text-slate-300 text-sm pointer-events-none">Loading {symbol} {interval} history…</div>}
         {histStatus === "loading-older" && <div className="absolute top-1.5 left-[55%] z-10 text-[11px] text-accent pointer-events-none">loading older candles…</div>}
