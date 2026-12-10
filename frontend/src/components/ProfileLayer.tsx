@@ -5,6 +5,7 @@ import { Developing, nodes, profStats, rebin, type Prof, type Session } from "..
 import { sourceProfile, visibleSessions } from "../lib/profileSource";
 import { getS, useSettings } from "../lib/settings/store";
 import { live, useStore } from "../store";
+import { pal } from "../lib/theme";
 import Layer, { MONO, rgb, type Frame } from "./layerKit";
 
 interface Spec { id: string; tag: string; prof: Prof; anchorX: number; dir: 1 | -1; maxW: number; lineFrom: number; lineTo: number; labels: boolean; bracket?: [number, number] }
@@ -69,7 +70,7 @@ export default function ProfileLayer({ chart, series, rev }: { chart: IChartApi;
     const line = (price: number, col: string, dash: number[], lw: number, label?: string, alpha = 0.9) => {
       const y = Y(price); if (y === null || y < 0 || y > f.plotH) return;
       g.save(); g.strokeStyle = col; g.globalAlpha = alpha; g.lineWidth = lw; g.setLineDash(dash); g.beginPath(); g.moveTo(sp.lineFrom, y); g.lineTo(sp.lineTo, y); g.stroke(); g.restore();
-      if (label && sp.labels && getS<boolean>("vp.labels")) { g.font = MONO(10); g.textAlign = d < 0 ? "right" : "left"; g.fillStyle = "rgba(11,14,17,0.8)"; const tw = g.measureText(label).width, lx = d < 0 ? x0 - sp.maxW - 4 : x0 + sp.maxW + 4;
+      if (label && sp.labels && getS<boolean>("vp.labels")) { g.font = MONO(10); g.textAlign = d < 0 ? "right" : "left"; g.fillStyle = pal().label; const tw = g.measureText(label).width, lx = d < 0 ? x0 - sp.maxW - 4 : x0 + sp.maxW + 4;
         g.fillRect(d < 0 ? lx - tw - 2 : lx - 2, y - 11, tw + 4, 11); g.fillStyle = col; g.textBaseline = "alphabetic"; g.fillText(label, lx, y - 2); }
     };
     if (getS<boolean>("vp.hvn") || getS<boolean>("vp.lvn")) {

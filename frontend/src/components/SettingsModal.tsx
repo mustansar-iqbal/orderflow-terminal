@@ -39,7 +39,7 @@ export default function SettingsModal() {
           <b className="text-slate-100">Settings</b>
           <input autoFocus value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search all settings…" className={`${field} h-7 w-72`} />
           <div className="flex gap-1">{STAGES.map((s) => <button key={s} title={STAGE_HINT[s]} aria-pressed={stages.includes(s)} onClick={() => setStages(stages.includes(s) ? stages.filter((x) => x !== s) : [...stages, s])} className={`px-2 h-6 rounded border text-xs ${stages.includes(s) ? "border-accent text-accent" : "border-line text-slate-400"}`}>{s}</button>)}</div>
-          <button className="ml-auto text-slate-400 hover:text-white" onClick={() => useUi.getState().close("settings")} aria-label="Close">✕</button>
+          <button className="ml-auto text-slate-400 hover:text-strong" onClick={() => useUi.getState().close("settings")} aria-label="Close">✕</button>
         </div>
         <div className="flex-1 min-h-0 flex">
           <nav className="w-52 border-r border-line overflow-y-auto py-1">
@@ -54,7 +54,7 @@ export default function SettingsModal() {
                 <div className="flex-1 min-w-0"><div className="text-slate-200">{d.label} {dirty(d) && <span title="Changed from default" className="text-accent">•</span>}</div>
                   <div className="text-[11px] text-slate-500">{q && <>{d.cat} · </>}<span className="text-slate-400">{d.stage}</span>{d.desc && <> — {d.desc}</>}</div></div>
                 <Control d={d} />
-                <button title="Reset to default" disabled={!dirty(d)} className="text-xs text-slate-400 hover:text-white disabled:opacity-20" onClick={() => S.set(d.key, d.def)}>↺</button>
+                <button title="Reset to default" disabled={!dirty(d)} className="text-xs text-slate-400 hover:text-strong disabled:opacity-20" onClick={() => S.set(d.key, d.def)}>↺</button>
               </div>))}
           </div>
         </div>

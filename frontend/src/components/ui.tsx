@@ -8,7 +8,7 @@ export const Card = ({ title, right, children, className = "" }: { title: string
   </section>
 );
 
-const TONE = { ok: "bg-up/90 text-black", warn: "bg-amber-500 text-black", bad: "bg-down text-white", info: "bg-sky-600 text-white", mute: "bg-slate-600 text-white" } as const;
+const TONE = { ok: "bg-up/90 text-black", warn: "bg-amber-500 text-black", bad: "bg-down text-white", info: "bg-sky-600 text-white", mute: "bg-slate-600 text-strong" } as const;
 export type Tone = keyof typeof TONE;
 export const Badge = ({ tone = "mute", children, title }: { tone?: Tone; children: ReactNode; title?: string }) => (
   <span title={title} className={`inline-block px-2 py-0.5 rounded text-[11px] font-bold ${TONE[tone]}`}>{children}</span>
@@ -30,7 +30,7 @@ export const Page = ({ title, subtitle, actions, children }: { title: string; su
   </div></div>
 );
 
-export const btn = "px-3 h-8 rounded border border-line text-slate-300 hover:text-white hover:bg-line/40 disabled:opacity-40 disabled:cursor-not-allowed text-xs";
+export const btn = "px-3 h-8 rounded border border-line text-slate-300 hover:text-strong hover:bg-line/40 disabled:opacity-40 disabled:cursor-not-allowed text-xs";
 export const btnPrimary = "px-4 h-9 rounded bg-accent text-black font-semibold hover:brightness-110 disabled:opacity-40 disabled:cursor-not-allowed text-sm";
 
 export const num = (v: number | null | undefined, d = 2): string => (v === null || v === undefined || !Number.isFinite(v) ? "—" : v.toFixed(d));

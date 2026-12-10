@@ -3,6 +3,7 @@ import { useNow } from "../lib/feedStatus";
 import { Heatmap, TF_MS } from "../lib/liq";
 import { useSymbolLiqs } from "../lib/useLiq";
 import { useStore } from "../store";
+import { pal, useTheme } from "../lib/theme";
 
 const PCTS = [0.02, 0.05, 0.1, 0.25, 0.5, 1];
 const RED = "246,70,93", GREEN = "14,203,129";
@@ -13,6 +14,7 @@ const AXIS = 64, FOOT = 18;
  *  Cells are added incrementally per new event; the grid is rebuilt only when symbol / timeframe / tick / clear changes.
  *  ponytail: cells are never evicted when events age out of the bounded feed; bounded in practice by distinct (time,price) cells. */
 export default function LiqHeatmap() {
+  const mode = useTheme((s) => s.mode);
   const symbol = useStore((s) => s.symbol), symbols = useStore((s) => s.symbols), last = useStore((s) => s.lastPrice);
   const clearedAt = useStore((s) => s.liqClearedAt);
   const events = useSymbolLiqs();
@@ -61,9 +63,9 @@ export default function LiqHeatmap() {
   useEffect(() => {
     const c = cv.current!, g = c.getContext("2d")!, dpr = devicePixelRatio || 1;
     c.width = size.w * dpr; c.height = size.h * dpr; g.setTransform(dpr, 0, 0, dpr, 0, 0);
-    g.fillStyle = "#0b0e11"; g.fillRect(0, 0, size.w, size.h);
+    g.fillStyle = pal().bg; g.fillRect(0, 0, size.w, size.h);
     const { plotW, plotH, startBucket, vis, lo, rows, max } = geo, rh = plotH / rows;
-    g.strokeStyle = "#1c2128"; g.fillStyle = "#848e9c"; g.font = "11px ui-monospace, monospace"; g.textAlign = "left";
+    g.strokeStyle = pal().grid; g.fillStyle = pal().axis; g.font = "11px ui-monospace, monospace"; g.textAlign = "left";
     const step = Math.max(1, Math.ceil(rows / (plotH / 40)));
     for (let r = 0; r < rows; r += step) {
       const y = plotH - (r + 0.5) * rh;
@@ -79,13 +81,13 @@ export default function LiqHeatmap() {
       const y = plotH - (last / tick - lo + 0.5) * rh;
       if (y > 0 && y < plotH) { g.strokeStyle = "#fcd535"; g.setLineDash([4, 3]); g.beginPath(); g.moveTo(0, y); g.lineTo(plotW, y); g.stroke(); g.setLineDash([]); }
     }
-    g.fillStyle = "#848e9c"; g.textAlign = "center";
+    g.fillStyle = pal().axis; g.textAlign = "center";
     const every = Math.max(1, Math.ceil(70 / px));
     for (let i = 0; i < geo.nCols; i += every) {
       const t = (startBucket + i) * w;
       g.fillText(new Date(t).toISOString().slice(w >= 3600e3 ? 5 : 11, w >= 3600e3 ? 13 : 16).replace("T", " "), i * px + 30, size.h - 4);
     }
-  }, [geo, size, px, tick, prec, w, last]);
+  }, [geo, size, px, tick, prec, w, last, mode]);
 
   const hover = (e: React.PointerEvent) => {
     const r = cv.current!.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top;
@@ -105,7 +107,7 @@ export default function LiqHeatmap() {
         <label>TF <select className={sel} value={tf} onChange={(e) => { setTf(e.target.value); setOff(0); }}>{Object.keys(TF_MS).map((t) => <option key={t}>{t}</option>)}</select></label>
         <label>Price bin <select className={sel} value={pct} onChange={(e) => setPct(+e.target.value)}>{PCTS.map((p) => <option key={p} value={p}>{p}%</option>)}</select> = {tick.toFixed(prec)}</label>
         <label>Zoom <input type="range" min={6} max={60} value={px} onChange={(e) => setPx(+e.target.value)} className="align-middle w-20" /></label>
-        <button className="px-2 border border-line rounded hover:text-white" onClick={() => setOff(0)} disabled={!off}>⇥ now</button>
+        <button className="px-2 border border-line rounded hover:text-strong" onClick={() => setOff(0)} disabled={!off}>⇥ now</button>
         <span className="ml-auto text-slate-500">Observed events only (Binance snapshot-throttled) · not complete exchange liquidations · wheel = zoom · drag = scroll</span>
       </div>
       <div ref={box} className="flex-1 min-h-0 relative cursor-grab select-none"

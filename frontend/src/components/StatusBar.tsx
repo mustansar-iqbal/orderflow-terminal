@@ -35,13 +35,13 @@ export default function StatusBar() {
         <div className="flex gap-0.5 bg-bg rounded p-0.5" role="tablist" aria-label="Timeframe">
           {INTERVALS.map((i) => (
             <button key={i} onClick={() => subscribe(symbol, i, group)}
-              className={`px-2.5 py-1 rounded text-sm ${i === interval ? "bg-line text-accent font-semibold" : "text-slate-400 hover:text-white"}`}>{i}</button>
+              className={`px-2.5 py-1 rounded text-sm ${i === interval ? "bg-line text-accent font-semibold" : "text-slate-400 hover:text-strong"}`}>{i}</button>
           ))}
         </div>
         <div className="flex gap-0.5 bg-bg rounded p-0.5">
           {VIEWS.map(([v, label]) => (
             <button key={v} onClick={() => { useStore.getState().set({ view: v }); localStorage.setItem("view", v); }}
-              className={`px-3 py-1 rounded text-sm ${v === view ? "bg-line text-accent font-semibold" : "text-slate-400 hover:text-white"}`}>{label}</button>
+              className={`px-3 py-1 rounded text-sm ${v === view ? "bg-line text-accent font-semibold" : "text-slate-400 hover:text-strong"}`}>{label}</button>
           ))}
         </div>
         <label className="flex items-center gap-1.5 text-slate-400" title="Footprint price grouping (× tick size)">Group

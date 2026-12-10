@@ -1,5 +1,6 @@
 import * as monaco from "monaco-editor/esm/vs/editor/editor.api";
 import "monaco-editor/esm/vs/basic-languages/python/python.contribution";
+import { useTheme, type Mode } from "../../lib/theme";
 import EditorWorker from "monaco-editor/esm/vs/editor/editor.worker?worker";
 import { useEffect, useRef } from "react";
 import type { Diagnostic } from "../../lib/lab/api";
@@ -33,14 +34,17 @@ const register = () => {
   });
 };
 
+const monacoTheme = (m: Mode) => (m === "light" ? "vs" : "vs-dark");
 interface Props { value: string; onChange: (v: string) => void; diagnostics: Diagnostic[]; onRun: () => void; onSave: () => void; readOnly?: boolean }
 
 export default function MonacoEditor({ value, onChange, diagnostics, onRun, onSave, readOnly }: Props) {
   const host = useRef<HTMLDivElement>(null), ed = useRef<monaco.editor.IStandaloneCodeEditor | null>(null), cb = useRef({ onChange, onRun, onSave });
   cb.current = { onChange, onRun, onSave };
+  const mode = useTheme((s) => s.mode);
+  useEffect(() => { monaco.editor.setTheme(monacoTheme(mode)); }, [mode]); // editor themes are global to monaco
   useEffect(() => {
     register();
-    const e = monaco.editor.create(host.current!, { value, language: "python", theme: "vs-dark", automaticLayout: true, minimap: { enabled: false }, lineNumbers: "on", fontSize: 13, tabSize: 4, insertSpaces: true, scrollBeyondLastLine: false, ariaLabel: "Strategy script editor", readOnly });
+    const e = monaco.editor.create(host.current!, { value, language: "python", theme: monacoTheme(useTheme.getState().mode), automaticLayout: true, minimap: { enabled: false }, lineNumbers: "on", fontSize: 13, tabSize: 4, insertSpaces: true, scrollBeyondLastLine: false, ariaLabel: "Strategy script editor", readOnly });
     e.onDidChangeModelContent(() => cb.current.onChange(e.getValue()));
     e.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.Enter, () => cb.current.onRun());
     e.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyS, () => cb.current.onSave());

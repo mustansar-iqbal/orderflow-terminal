@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { FpCandle, imbalances, pocLevel, totals } from "../lib/footprint";
 import { live, useStore } from "../store";
+import { pal } from "../lib/theme";
 
 type Mode = "bidask" | "volume" | "delta" | "deltavol" | "imbalance";
 const MODES: [Mode, string][] = [["bidask", "Bid × Ask"], ["volume", "Volume"], ["delta", "Delta"], ["deltavol", "Delta + Vol"], ["imbalance", "Imbalance"]];
@@ -26,11 +27,11 @@ export default function FootprintCanvas() {
     const dpr = window.devicePixelRatio || 1, W = wrap.clientWidth, H = wrap.clientHeight;
     if (cv.width !== W * dpr || cv.height !== H * dpr) { cv.width = W * dpr; cv.height = H * dpr; cv.style.width = `${W}px`; cv.style.height = `${H}px`; }
     const g = cv.getContext("2d")!; g.setTransform(dpr, 0, 0, dpr, 0, 0);
-    g.fillStyle = "#0b0e11"; g.fillRect(0, 0, W, H);
+    g.fillStyle = pal().bg; g.fillRect(0, 0, W, H);
     const v = view.current, { mode: md, ratio: rt } = modeRef.current;
     const candles = [...live.fp.values()].sort((a, b) => a.t - b.t);
     if (!candles.length) {
-      g.fillStyle = "#848e9c"; g.font = "13px sans-serif";
+      g.fillStyle = pal().axis; g.font = "13px sans-serif";
       g.fillText(useStore.getState().snapshotReady ? "No executed-trade coverage yet for this symbol/interval." : "Loading trade history…", 20, 30);
       return;
     }
@@ -50,15 +51,15 @@ export default function FootprintCanvas() {
     g.font = "12px ui-monospace, Menlo, monospace"; g.textBaseline = "middle";
     for (let i = 0; i < rows; i++) {
       const lvl = top - i;
-      g.fillStyle = i % 2 ? "#0e1217" : "#0b0e11"; g.fillRect(0, HEAD_H + i * v.rowH, plotW, v.rowH);
-      g.fillStyle = "#848e9c"; g.textAlign = "left"; g.fillText((lvl * step).toFixed(prec), plotW + 6, HEAD_H + i * v.rowH + v.rowH / 2);
+      g.fillStyle = i % 2 ? pal().rowAlt : pal().bg; g.fillRect(0, HEAD_H + i * v.rowH, plotW, v.rowH);
+      g.fillStyle = pal().axis; g.textAlign = "left"; g.fillText((lvl * step).toFixed(prec), plotW + 6, HEAD_H + i * v.rowH + v.rowH / 2);
     }
     let maxVol = 1;
     for (const c of vis) for (const [b, a] of c.levels.values()) maxVol = Math.max(maxVol, b + a);
     vis.forEach((c: FpCandle, ci) => {
       const x0 = ci * COL_W, mid = x0 + COL_W / 2 + 4;
       const poc = pocLevel(c), im = md === "imbalance" ? imbalances(c, rt) : null;
-      g.fillStyle = "#848e9c"; g.textAlign = "center";
+      g.fillStyle = pal().axis; g.textAlign = "center";
       g.fillText(new Date(c.t).toISOString().slice(5, 16).replace("T", " "), x0 + COL_W / 2, 9);
       for (const [lvl, [b, a]] of c.levels) {
         const yy = y(lvl); if (yy < HEAD_H - 1 || yy > HEAD_H + plotH) continue;
@@ -70,10 +71,10 @@ export default function FootprintCanvas() {
         g.fillRect(x0 + 8, yy + 0.5, COL_W - 10, v.rowH - 1);
         const t = md === "volume" ? [fmt(b + a)] : md === "delta" ? [fmt(d)] : md === "deltavol" ? [`${fmt(d)}/${fmt(b + a)}`] : [fmt(b), fmt(a)];
         const ty = yy + v.rowH / 2;
-        if (t.length === 1) { g.fillStyle = "#e6edf3"; g.textAlign = "center"; g.fillText(t[0], mid, ty); }
+        if (t.length === 1) { g.fillStyle = pal().text; g.textAlign = "center"; g.fillText(t[0], mid, ty); }
         else {
-          g.textAlign = "right"; g.fillStyle = im?.sell.has(lvl) ? (im.stackedSell.has(lvl) ? "#ff8a80" : "#f6465d") : "#e6edf3"; g.fillText(t[0], mid - 4, ty);
-          g.textAlign = "left"; g.fillStyle = im?.buy.has(lvl) ? (im.stackedBuy.has(lvl) ? "#69f0ae" : "#0ecb81") : "#e6edf3"; g.fillText(t[1], mid + 4, ty);
+          g.textAlign = "right"; g.fillStyle = im?.sell.has(lvl) ? (im.stackedSell.has(lvl) ? "#ff8a80" : "#f6465d") : pal().text; g.fillText(t[0], mid - 4, ty);
+          g.textAlign = "left"; g.fillStyle = im?.buy.has(lvl) ? (im.stackedBuy.has(lvl) ? "#69f0ae" : "#0ecb81") : pal().text; g.fillText(t[1], mid + 4, ty);
           if (im?.stackedBuy.has(lvl)) { g.fillStyle = "#69f0ae"; g.fillRect(x0 + COL_W - 3, yy + 1, 2, v.rowH - 2); }
           if (im?.stackedSell.has(lvl)) { g.fillStyle = "#ff8a80"; g.fillRect(x0 + 5, yy + 1, 2, v.rowH - 2); }
         }
@@ -91,16 +92,16 @@ export default function FootprintCanvas() {
       const tt = totals(c), fy = HEAD_H + plotH;
       g.textAlign = "center"; g.fillStyle = tt.delta >= 0 ? "#0ecb81" : "#f6465d";
       g.fillText(`Δ ${fmt(tt.delta)}`, x0 + COL_W / 2, fy + 12);
-      g.fillStyle = "#c9d1d9"; g.fillText(`V ${fmt(tt.volume)}`, x0 + COL_W / 2, fy + 28);
-      g.fillStyle = "#848e9c"; g.fillText(`${tt.deltaPct.toFixed(1)}%`, x0 + COL_W / 2, fy + 44);
-      g.strokeStyle = "#2b3139"; g.beginPath(); g.moveTo(x0 + COL_W, HEAD_H); g.lineTo(x0 + COL_W, H); g.stroke();
+      g.fillStyle = pal().textDim; g.fillText(`V ${fmt(tt.volume)}`, x0 + COL_W / 2, fy + 28);
+      g.fillStyle = pal().axis; g.fillText(`${tt.deltaPct.toFixed(1)}%`, x0 + COL_W / 2, fy + 44);
+      g.strokeStyle = pal().border; g.beginPath(); g.moveTo(x0 + COL_W, HEAD_H); g.lineTo(x0 + COL_W, H); g.stroke();
     });
     if (lastPrice && v.offset === 0) { // current price line
       const yy = y(Math.floor(lastPrice / step)) + v.rowH / 2;
       g.strokeStyle = "#fcd535"; g.setLineDash([4, 3]); g.beginPath(); g.moveTo(0, yy); g.lineTo(plotW, yy); g.stroke(); g.setLineDash([]);
       g.fillStyle = "#fcd535"; g.fillRect(plotW, yy - 8, AXIS_W, 16); g.fillStyle = "#000"; g.textAlign = "left"; g.fillText(lastPrice.toFixed(prec), plotW + 4, yy);
     }
-    g.fillStyle = "#0b0e11"; g.fillRect(0, HEAD_H + plotH, W, 1);
+    g.fillStyle = pal().bg; g.fillRect(0, HEAD_H + plotH, W, 1);
   };
 
   useEffect(() => { draw.current(); }, [rev, mode, ratio, symbol, group]);
@@ -138,7 +139,7 @@ export default function FootprintCanvas() {
       <div className="flex items-center gap-2 px-3 h-8 text-sm text-slate-400 border-b border-line bg-panel whitespace-nowrap overflow-hidden">
         <span>Footprint</span>
         {MODES.map(([m, label]) => (
-          <button key={m} onClick={() => setMode(m)} className={`px-2 py-0.5 rounded ${m === mode ? "bg-line text-accent font-semibold" : "hover:text-white"}`}>{label}</button>
+          <button key={m} onClick={() => setMode(m)} className={`px-2 py-0.5 rounded ${m === mode ? "bg-line text-accent font-semibold" : "hover:text-strong"}`}>{label}</button>
         ))}
         {mode === "imbalance" && <label>ratio <input type="number" min={1.5} step={0.5} value={ratio} onChange={(e) => setRatio(+e.target.value || 3)} className="w-12 bg-bg border border-line rounded px-1" /></label>}
         <span className="ml-auto mono text-xs" title="drag = pan · ctrl+wheel = zoom · double-click = follow live">trade coverage from {cov ? new Date(cov).toISOString().slice(11, 19) + "Z" : "—"}</span>

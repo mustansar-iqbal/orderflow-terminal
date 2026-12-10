@@ -13,7 +13,7 @@ export default function AiIntelligence() {
   return (
     <Page title="AI Intelligence" subtitle="Seven-agent analysis of one live snapshot (paper only: an opinion, never an order). Results are the service's real output."
       actions={<Link to="/workflow" className="text-xs text-accent hover:underline">Open Agent Workflow →</Link>}>
-      <Card title="AI service status" right={<button className="text-xs text-slate-400 hover:text-white" onClick={() => void refreshHealth()}>Re-check (GET /health, no model call)</button>}>
+      <Card title="AI service status" right={<button className="text-xs text-slate-400 hover:text-strong" onClick={() => void refreshHealth()}>Re-check (GET /health, no model call)</button>}>
         {!healthChecked ? <p className="text-slate-400">Checking…</p> : !health ? <Notice tone="bad">AI service unreachable{healthError ? `: ${healthError}` : ""}. Start it on port 8100 (the dev server proxies it at /ai-api). Last check {utc(healthAt)}.</Notice> : (
           <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
             <Stat label="Service" value={<Badge tone="ok">reachable</Badge>} sub={`${health.service} · symbol ${health.symbol}`} />

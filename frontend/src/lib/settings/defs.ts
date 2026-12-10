@@ -28,7 +28,7 @@ export const DEFS: Def[] = [
   // Chart
   s("price.source", "Chart Settings", "Visualization", "Header / price-line source", "last", [["last", "Last traded price (aggTrade)"], ["mark", "Mark price"], ["mid", "Mid (best bid + ask) / 2"]], "Which Binance price the header and the chart's current-price line show. Last traded is the default; mark and index are always listed separately"),
   c("chart.up", "Chart Settings", "Up candle colour", "#0ecb81"), c("chart.down", "Chart Settings", "Down candle colour", "#f6465d"),
-  c("chart.bg", "Chart Settings", "Background", "#0b0e11"), b("chart.grid", "Chart Settings", "Visualization", "Show grid", true), c("chart.gridColor", "Chart Settings", "Grid colour", "#1c2128"),
+  c("chart.bg", "Chart Settings", "Background (default follows light / dark theme)", "#0b0e11"), b("chart.grid", "Chart Settings", "Visualization", "Show grid", true), c("chart.gridColor", "Chart Settings", "Grid colour (default follows theme)", "#1c2128"),
   s("chart.scaleMode", "Chart Settings", "Visualization", "Price scale", 0, [[0, "Normal"], [1, "Logarithmic"], [2, "Percentage"]]),
   s("chart.crosshair", "Chart Settings", "Visualization", "Crosshair", 0, [[0, "Free"], [1, "Magnet to OHLC"]]),
   b("chart.volume", "Chart Settings", "Visualization", "Volume histogram", true), b("chart.seconds", "Chart Settings", "Visualization", "Show seconds on time axis", false),
@@ -37,7 +37,7 @@ export const DEFS: Def[] = [
   b("chart.autoFollow", "Chart Settings", "Visualization", "Auto-follow latest candle", true, "Off = new candles never move the view; use Go to Live to return. Live data keeps updating either way"),
   n("chart.defaultBars", "Chart Settings", "Visualization", "Default visible candles", 200, 20, 1000, 10, "Zoom level used on load, timeframe change to live, and Reset view"),
   // Drawing
-  b("draw.toolbar", "Drawing Tools", "Visualization", "Show drawing toolbar", true), s("draw.magnet", "Drawing Tools", "Calculation", "Magnet mode", "off", [["off", "Off"], ["weak", "Weak (snap within 12px)"], ["strong", "Strong (always snap to OHLC)"]], "Snaps drawing anchors to the nearest candle open/high/low/close"),
+  s("draw.magnet", "Drawing Tools", "Calculation", "Magnet mode", "off", [["off", "Off"], ["weak", "Weak (snap within 12px)"], ["strong", "Strong (always snap to OHLC)"]], "Snaps drawing anchors to the nearest candle open/high/low/close"),
   b("draw.keep", "Drawing Tools", "Calculation", "Keep tool active after drawing", false), c("draw.color", "Drawing Tools", "Default drawing colour", "#38bdf8"), n("draw.width", "Drawing Tools", "Visualization", "Default line width", 2, 1, 6),
   b("draw.allTf", "Drawing Tools", "Visualization", "New drawings visible on all timeframes", true, "Off = only on the timeframe they were drawn on"),
   n("draw.account", "Drawing Tools", "Calculation", "Planning: account size (USDT)", 10000, 1, 1e9, 100, "Used only by Long/Short planning tools"), n("draw.risk", "Drawing Tools", "Calculation", "Planning: risk per trade (%)", 1, 0.01, 100, 0.1),

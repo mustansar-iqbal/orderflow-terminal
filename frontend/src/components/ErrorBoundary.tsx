@@ -20,7 +20,7 @@ export default class ErrorBoundary extends Component<Props, { err: Error | null 
       <div role="alert" className="h-full w-full flex flex-col items-center justify-center gap-2 text-sm text-slate-300 p-4 text-center">
         <b className="text-down">{this.props.label} crashed</b>
         <span className="text-xs text-slate-500 max-w-md break-words">{err.message}</span>
-        <button className="px-3 h-7 rounded border border-line hover:text-white" onClick={this.reset}>Reload {this.props.label}</button>
+        <button className="px-3 h-7 rounded border border-line hover:text-strong" onClick={this.reset}>Reload {this.props.label}</button>
       </div>
     );
   }
@@ -34,7 +34,7 @@ export function FaultBanner() {
     <div className="fixed top-10 right-4 z-[70] space-y-1 max-w-sm">
       {list.map((f) => (
         <div key={f.id} role="alert" className="bg-panel border border-down text-xs text-slate-200 rounded px-3 py-1.5 shadow-xl flex gap-2">
-          <span className="break-words min-w-0">{f.msg}</span><button className="ml-auto text-slate-400 hover:text-white" onClick={() => dismiss(f.id)} aria-label="Dismiss">✕</button>
+          <span className="break-words min-w-0">{f.msg}</span><button className="ml-auto text-slate-400 hover:text-strong" onClick={() => dismiss(f.id)} aria-label="Dismiss">✕</button>
         </div>))}
     </div>
   );

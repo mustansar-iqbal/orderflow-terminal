@@ -90,7 +90,7 @@ export function InstanceEditor({ inst }: { inst: IndicatorInstance }) {
             <option value="new">New pane</option>
           </select></label>
         <label className="flex items-center gap-1"><input type="checkbox" checked={inst.showLabel} onChange={(e) => I.patch(inst.uid, { showLabel: e.target.checked })} />Show label</label>
-        <button className="ml-auto hover:text-white text-slate-400" title="Save this indicator's parameters, colours and style as a reusable template" onClick={() => saveAsTemplate(inst)}>💾 Save as template</button>
+        <button className="ml-auto hover:text-strong text-slate-400" title="Save this indicator's parameters, colours and style as a reusable template" onClick={() => saveAsTemplate(inst)}>💾 Save as template</button>
       </div>
     </div>
   );
@@ -107,7 +107,7 @@ export function Popover({ trigger, title, children }: { trigger: string; title: 
   }, [pos]);
   return (
     <span ref={box} className="inline-flex">
-      <button title={title} aria-label={title} aria-expanded={!!pos} className="px-0.5 hover:text-white" onClick={(e) => { const r = e.currentTarget.getBoundingClientRect(); setPos(pos ? null : { x: Math.min(r.left, window.innerWidth - 340), y: Math.min(r.bottom + 4, window.innerHeight - 260) }); }}>{trigger}</button>
+      <button title={title} aria-label={title} aria-expanded={!!pos} className="px-0.5 hover:text-strong" onClick={(e) => { const r = e.currentTarget.getBoundingClientRect(); setPos(pos ? null : { x: Math.min(r.left, window.innerWidth - 340), y: Math.min(r.bottom + 4, window.innerHeight - 260) }); }}>{trigger}</button>
       {pos && <div role="dialog" aria-label={title} className="fixed z-[60] w-80 bg-panel border border-line rounded p-2 shadow-xl text-slate-300" style={{ left: Math.max(4, pos.x), top: pos.y }}>{children}</div>}
     </span>
   );
@@ -129,15 +129,15 @@ export function Chip({ inst, showValue }: { inst: IndicatorInstance; showValue: 
       {showValue && val && inst.visible && !err && <span className="text-slate-400 tabular-nums">{val}</span>}
       {err && <span role="alert" className="text-down max-w-[220px] truncate" title={err}>⚠ {err}</span>}
       {!err && note && <span className="text-amber-400 max-w-[160px] truncate" title={note}>{note}</span>}
-      {err && <button className="hover:text-white" onClick={() => useIndStatus.getState().retry(inst.uid)}>Retry</button>}
-      <button title={inst.visible ? "Hide" : "Show"} aria-label={inst.visible ? "Hide indicator" : "Show indicator"} className="hover:text-white" onClick={() => I.patch(inst.uid, { visible: !inst.visible })}>👁</button>
+      {err && <button className="hover:text-strong" onClick={() => useIndStatus.getState().retry(inst.uid)}>Retry</button>}
+      <button title={inst.visible ? "Hide" : "Show"} aria-label={inst.visible ? "Hide indicator" : "Show indicator"} className="hover:text-strong" onClick={() => I.patch(inst.uid, { visible: !inst.visible })}>👁</button>
       <Popover trigger="⚙" title={`Settings: ${label(inst)}`}>
         <div className="flex items-center gap-2 mb-1.5 text-xs"><b className="text-slate-100 truncate">{INDICATOR_BY_ID[inst.id]?.name}</b>
-          <button className="ml-auto hover:text-white" title="Duplicate" onClick={() => I.duplicate(inst.uid)}>⧉ Duplicate</button>
+          <button className="ml-auto hover:text-strong" title="Duplicate" onClick={() => I.duplicate(inst.uid)}>⧉ Duplicate</button>
           <button className="text-down" title="Remove" onClick={() => I.remove(inst.uid)}>✕ Remove</button></div>
         <InstanceEditor inst={inst} />
       </Popover>
-      <button title="Remove" aria-label="Remove indicator" className="hover:text-white" onClick={() => I.remove(inst.uid)}>✕</button>
+      <button title="Remove" aria-label="Remove indicator" className="hover:text-strong" onClick={() => I.remove(inst.uid)}>✕</button>
     </span>
   );
 }

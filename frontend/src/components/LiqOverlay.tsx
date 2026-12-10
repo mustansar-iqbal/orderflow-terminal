@@ -6,6 +6,7 @@ import { INTERVAL_MS } from "../lib/footprint";
 import { Cluster, Liq } from "../lib/liq";
 import { useLiqClusters, useSymbolLiqs } from "../lib/useLiq";
 import { useStore } from "../store";
+import { pal } from "../lib/theme";
 
 export const LARGE_USD = 100e3;
 const RED = "246,70,93", GREEN = "14,203,129", AMBER = "252,213,53";
@@ -67,7 +68,7 @@ export default function LiqOverlay({ chart, series, rev }: Props) {
         const top = Math.min(y0, y1) - 3, hh = Math.abs(y1 - y0) + 6, left = x0 - 6, right = Math.max(x1 + 6, left + 14), rgb = kindRgb(cl.kind);
         g.fillStyle = `rgba(${rgb},${isSel ? 0.28 : 0.12})`; g.fillRect(left, top, right - left, hh);
         g.strokeStyle = `rgba(${rgb},${isSel ? 1 : 0.6})`; g.lineWidth = isSel ? 2 : 1; g.setLineDash(isSel ? [] : [4, 3]); g.strokeRect(left, top, right - left, hh); g.setLineDash([]);
-        if (isSel) { const label = `cluster ${money(cl.usd)} · ${cl.n} events`; g.fillStyle = "#e6e8ea"; g.fillText(label, Math.max(0, Math.min(left, plotW - g.measureText(label).width - 4)), Math.max(12, top - 4));
+        if (isSel) { const label = `cluster ${money(cl.usd)} · ${cl.n} events`; g.fillStyle = pal().text; g.fillText(label, Math.max(0, Math.min(left, plotW - g.measureText(label).width - 4)), Math.max(12, top - 4));
           g.strokeStyle = `rgba(${rgb},0.5)`; g.beginPath(); g.moveTo(right, top + hh / 2); g.lineTo(plotW, top + hh / 2); g.stroke(); }
         out.push({ kind: "cluster", x0: left, x1: right, y0: top, y1: top + hh, c: cl });
       }
@@ -83,7 +84,7 @@ export default function LiqOverlay({ chart, series, rev }: Props) {
         out.push({ kind: "event", x, y, ev: m.ev });
       }
       const { shown, hidden } = placeLabels(labels, getS<number>("ov.maxLabels"));
-      g.fillStyle = "#e6e8ea";
+      g.fillStyle = pal().text;
       for (const l of labels) if (shown.has(l.id)) g.fillText(l.text, l.x, l.y + gap / 2 + 4);
       if (hidden.length) { const t = `+${hidden.length} liquidation labels hidden · hover markers`; g.fillStyle = "rgba(148,163,184,0.9)"; g.fillText(t, 8, h - 8); }
     }

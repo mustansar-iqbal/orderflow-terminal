@@ -9,6 +9,7 @@ import { useTool } from "../lib/drawings/ui";
 import { INTERVAL_MS } from "../lib/footprint";
 import { getS } from "../lib/settings/store";
 import { live, useStore } from "../store";
+import { pal } from "../lib/theme";
 
 const DASH = [[], [6, 4], [2, 3]];
 const HANDLE_R = 8, TEXT_TOOLS = ["text", "callout", "pricenote"];
@@ -94,7 +95,7 @@ export default function DrawingCanvas({ chart, series, rev }: { chart: IChartApi
     const sel = new Set(D.selected);
     for (const d of visible()) {
       if (!sel.has(d.id)) continue;
-      for (const hnd of handlesOf(d, S)) { if (!Number.isFinite(hnd.x + hnd.y)) continue; g.fillStyle = "#0b0e11"; g.strokeStyle = d.locked || D.lockAll ? "#64748b" : "#fcd535"; g.lineWidth = 2; g.beginPath(); g.arc(hnd.x, hnd.y, 5, 0, Math.PI * 2); g.fill(); g.stroke(); }
+      for (const hnd of handlesOf(d, S)) { if (!Number.isFinite(hnd.x + hnd.y)) continue; g.fillStyle = pal().bg; g.strokeStyle = d.locked || D.lockAll ? "#64748b" : "#fcd535"; g.lineWidth = 2; g.beginPath(); g.arc(hnd.x, hnd.y, 5, 0, Math.PI * 2); g.fill(); g.stroke(); }
     }
   };
 
