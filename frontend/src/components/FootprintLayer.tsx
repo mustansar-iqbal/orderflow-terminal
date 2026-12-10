@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { coverageOf, detailFor, fmtQty, FP_MODES, FpCandle, FpMode, Imbalance, imbalanceFor, IMBALANCE_MODES, levelOf, levelReadout, pocLevel, totals } from "../lib/footprint";
 import { getS, useSettings } from "../lib/settings/store";
 import { live, useStore } from "../store";
+import { pal } from "../lib/theme";
 
 interface Props { chart: IChartApi; series: ISeriesApi<"Candlestick">; rev: number }
 interface Derived { trades: number; key: string; poc: number | null; max: number; im: Imbalance | null; tot: ReturnType<typeof totals> }
@@ -110,16 +111,16 @@ export default function FootprintLayer({ chart, series, rev }: Props) {
         if (buyHit) { g.fillStyle = `rgba(${buyC},0.55)`; g.fillRect(mid, y, cw / 2, hh); }
         if (sellHit) { g.fillStyle = `rgba(${sellC},0.55)`; g.fillRect(cx0, y, cw / 2, hh); }
         if (showPoc && lvl === d.poc) { g.strokeStyle = POC; g.lineWidth = 1; g.strokeRect(cx0 + 0.5, y + 0.5, cw - 1, Math.max(1, hh - 1)); }
-        if (hv && hv.t === kl[0] && hv.lvl === lvl) { g.strokeStyle = "#e6edf3"; g.lineWidth = 1; g.strokeRect(cx0 + 0.5, y + 0.5, cw - 1, Math.max(1, hh - 1)); }
+        if (hv && hv.t === kl[0] && hv.lvl === lvl) { g.strokeStyle = pal().text; g.lineWidth = 1; g.strokeRect(cx0 + 0.5, y + 0.5, cw - 1, Math.max(1, hh - 1)); }
         if (detail !== "text") continue;
         const ty = y + hh / 2;
-        if (mode === "volume") { g.fillStyle = "#e6edf3"; g.textAlign = "center"; g.fillText(f(tot), mid, ty); }
-        else if (mode === "delta") { g.fillStyle = "#e6edf3"; g.textAlign = "center"; g.fillText(`${dl > 0 ? "+" : ""}${f(dl)}`, mid, ty); }
-        else if (mode === "deltavol") { g.fillStyle = "#e6edf3"; g.textAlign = "center"; g.fillText(`${f(dl)} / ${f(tot)}`, mid, ty); }
-        else if (mode === "profile") { g.fillStyle = "#e6edf3"; g.textAlign = "right"; g.fillText(f(tot), cx0 + cw - 3, ty); }
+        if (mode === "volume") { g.fillStyle = pal().text; g.textAlign = "center"; g.fillText(f(tot), mid, ty); }
+        else if (mode === "delta") { g.fillStyle = pal().text; g.textAlign = "center"; g.fillText(`${dl > 0 ? "+" : ""}${f(dl)}`, mid, ty); }
+        else if (mode === "deltavol") { g.fillStyle = pal().text; g.textAlign = "center"; g.fillText(`${f(dl)} / ${f(tot)}`, mid, ty); }
+        else if (mode === "profile") { g.fillStyle = pal().text; g.textAlign = "right"; g.fillText(f(tot), cx0 + cw - 3, ty); }
         else {
-          g.textAlign = "right"; g.fillStyle = sellHit ? "#fff" : "#cbd5e1"; g.font = (sellHit ? "bold " : "") + FONT(fs); g.fillText(f(b), mid - 3, ty);
-          g.textAlign = "left"; g.fillStyle = buyHit ? "#fff" : "#cbd5e1"; g.font = (buyHit ? "bold " : "") + FONT(fs); g.fillText(f(a), mid + 3, ty);
+          g.textAlign = "right"; g.fillStyle = sellHit ? pal().textStrong : pal().textDim; g.font = (sellHit ? "bold " : "") + FONT(fs); g.fillText(f(b), mid - 3, ty);
+          g.textAlign = "left"; g.fillStyle = buyHit ? pal().textStrong : pal().textDim; g.font = (buyHit ? "bold " : "") + FONT(fs); g.fillText(f(a), mid + 3, ty);
           g.font = FONT(fs);
         }
       }
@@ -131,14 +132,14 @@ export default function FootprintLayer({ chart, series, rev }: Props) {
     if (hv) { const lines = tipLines(hv.t, hv.lvl, group); setTip((o) => (o && o.lines.join("\n") !== lines.join("\n") ? { ...o, lines } : o)); } // live trades update a hovered forming candle
 
     if (footer) { // per-candle totals from the same trades as the cells (delta = ask - bid)
-      g.fillStyle = "rgba(11,14,17,0.94)"; g.fillRect(0, bottom, plotW, footH); g.fillStyle = "#2b3139"; g.fillRect(0, bottom, plotW, 1);
+      g.fillStyle = pal().labelStrong; g.fillRect(0, bottom, plotW, footH); g.fillStyle = pal().border; g.fillRect(0, bottom, plotW, 1);
       g.font = FONT(fs); g.textAlign = "center";
       for (let i = i0; i <= i1; i++) {
         const cx = ts.logicalToCoordinate(i as Logical), fp = live.fp.get(k[i][0]); if (cx === null || !fp || colW < 40 || cx > plotW) continue;
         const t = derive(fp, mode, ratio, minVol, stack).tot, lh = fs + 3, partial = coverageOf(k[i][0], true, live.coverageStart) === "partial";
         g.fillStyle = t.delta >= 0 ? `rgb(${buyC})` : `rgb(${sellC})`; g.fillText(`Δ ${fmtQty(t.delta, decimals, compact)}`, cx, bottom + lh * 0.7 + 2);
-        g.fillStyle = "#cbd5e1"; g.fillText(`V ${fmtQty(t.volume, decimals, compact)}`, cx, bottom + lh * 1.7 + 2);
-        g.fillStyle = "#848e9c"; g.fillText(`${t.deltaPct.toFixed(1)}%${partial ? " ◐" : ""}`, cx, bottom + lh * 2.7 + 2);
+        g.fillStyle = pal().textDim; g.fillText(`V ${fmtQty(t.volume, decimals, compact)}`, cx, bottom + lh * 1.7 + 2);
+        g.fillStyle = pal().axis; g.fillText(`${t.deltaPct.toFixed(1)}%${partial ? " ◐" : ""}`, cx, bottom + lh * 2.7 + 2);
       }
     }
   };
@@ -212,7 +213,7 @@ export function FootprintBar() {
         <label>min vol <input type="number" min={0} className={num} value={getS<number>("fp.minVol")} onChange={(e) => e.target.value !== "" && S.set("fp.minVol", e.target.value)} /></label>
         <label>stack <input type="number" min={2} max={12} className="w-12 bg-bg border border-line rounded px-1 text-slate-200" value={getS<number>("fp.stack")} onChange={(e) => e.target.value !== "" && S.set("fp.stack", e.target.value)} /></label>
       </>}
-      <button className="px-1.5 rounded border border-line hover:text-white" onClick={() => S.set("fp.footer", !getS<boolean>("fp.footer"))} aria-pressed={getS<boolean>("fp.footer")}>Δ footer</button>
+      <button className="px-1.5 rounded border border-line hover:text-strong" onClick={() => S.set("fp.footer", !getS<boolean>("fp.footer"))} aria-pressed={getS<boolean>("fp.footer")}>Δ footer</button>
       <span className="ml-auto mono" title="Cells use executed aggTrades only. Candles before this time have no footprint (shown dashed, never estimated). ◐ = partially covered candle.">
         {!ready ? "loading trades…" : cov ? `trade coverage from ${new Date(cov).toISOString().slice(0, 16).replace("T", " ")}Z` : "no trade coverage"}{gaps ? ` · ${gaps} gap${gaps > 1 ? "s" : ""}` : ""}
       </span>

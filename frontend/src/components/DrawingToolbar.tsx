@@ -6,10 +6,10 @@ import { useSettings, useSetting } from "../lib/settings/store";
 import { useStore } from "../store";
 
 const IC: Record<string, string> = { Lines: "╱", Fibonacci: "ϕ", Geometric: "▭", Annotation: "T", Measure: "↔" };
-const b = "px-1.5 h-6 rounded border border-line text-slate-300 bg-bg/80 hover:text-white disabled:opacity-30 disabled:hover:text-slate-300";
+const b = "px-1.5 h-6 rounded border border-line text-slate-300 bg-bg/80 hover:text-strong disabled:opacity-30 disabled:hover:text-slate-300";
 const on = "border-accent text-accent";
 /** Rail button (icon or 4-letter label) + flyout submenu styles. */
-const rb = "relative w-8 h-7 flex items-center justify-center rounded text-[15px] leading-none text-slate-300 hover:bg-line hover:text-white disabled:opacity-30 disabled:hover:bg-transparent disabled:hover:text-slate-300";
+const rb = "relative w-8 h-7 flex items-center justify-center rounded text-[15px] leading-none text-slate-300 hover:bg-line hover:text-strong disabled:opacity-30 disabled:hover:bg-transparent disabled:hover:text-slate-300";
 const rbOn = "bg-line text-accent";
 const fly = "absolute left-full ml-1 z-30 w-52 bg-panel border border-line rounded shadow-xl py-1 text-[11px]";
 const item = "w-full text-left px-2 py-0.5 hover:bg-line disabled:opacity-30 disabled:hover:bg-transparent";

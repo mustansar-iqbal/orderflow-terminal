@@ -9,7 +9,7 @@ const loadCfg = (): BookCfg => { try { return { ...DEFAULT_BOOK_CFG, ...JSON.par
 const q = (x: number) => (x >= 100 ? x.toFixed(1) : x.toFixed(3));
 const usd = (x: number) => (x >= 1e6 ? `${(x / 1e6).toFixed(2)}M` : x >= 1e3 ? `${(x / 1e3).toFixed(1)}K` : x.toFixed(0));
 const sel = "bg-bg border border-line rounded px-1 h-6 text-xs text-slate-200 min-w-0";
-const btn = "px-1.5 h-6 rounded text-xs border border-line text-slate-400 hover:text-white";
+const btn = "px-1.5 h-6 rounded text-xs border border-line text-slate-400 hover:text-strong";
 
 function Sort({ v, on }: { v: SortMode; on: (m: SortMode) => void }) {
   return <select className={sel} value={v} onChange={(e) => on(e.target.value as SortMode)}>{SORT_LABELS.map(([m, l]) => <option key={m} value={m}>{l}</option>)}</select>;

@@ -18,7 +18,7 @@ import { useStore } from "./store";
 
 const TABS = [["large", "Large Trades"], ["sr", "Liquidity & S/R Levels"], ["ctx", "Market Context"], ["liq", "Liquidations"], ["tape", "Speed of Tape"], ["of", "Order Flow"], ["diag", "Diagnostics"]] as const;
 type Tab = (typeof TABS)[number][0];
-const btn = "px-2.5 h-6 rounded text-xs border border-line text-slate-400 hover:text-white";
+const btn = "px-2.5 h-6 rounded text-xs border border-line text-slate-400 hover:text-strong";
 
 const CHART_COL_MIN = 460; // px of window height always kept for header/status bars + chart column; the bottom panel yields first
 
@@ -49,7 +49,7 @@ export default function App() {
             <div className="flex items-center h-8 shrink-0 border-b border-line px-1 gap-1">
               <div className="flex h-full min-w-0 flex-1 overflow-x-auto whitespace-nowrap" role="tablist">{tabs.map(([id, label]) => (
                 <button key={id} role="tab" onClick={() => { setTab(id); setS("ws.showBottom", true); if ((id === "liq" || id === "sr") && L.bottom < 380) patch({ bottom: 380 }); }}
-                  className={`px-3 h-full text-sm ${tab === id && L.showBottom ? "text-accent border-b-2 border-accent" : "text-slate-400 hover:text-white"}`}>{label}</button>
+                  className={`px-3 h-full text-sm ${tab === id && L.showBottom ? "text-accent border-b-2 border-accent" : "text-slate-400 hover:text-strong"}`}>{label}</button>
               ))}</div>
               <span className="flex shrink-0 items-center gap-1 pr-1">
                 <button className={btn} onClick={() => setS("ws.showBook", !showBook)}>{L.showBook ? "Hide" : "Show"} Order Book</button>

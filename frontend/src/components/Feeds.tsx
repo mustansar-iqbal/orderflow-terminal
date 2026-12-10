@@ -41,7 +41,7 @@ export function LargeTrades() {
     <div className="h-full overflow-hidden flex flex-col">
       <div className="px-3 py-1 text-xs flex flex-wrap items-center gap-2">
         {(["live", "historical"] as const).map((k) => (
-          <button key={k} aria-pressed={mode === k} className={`${btn} ${mode === k ? "bg-slate-700 text-white" : "text-slate-400"}`} onClick={() => set({ ltMode: k })}>{k === "live" ? "Live" : "Historical"}</button>
+          <button key={k} aria-pressed={mode === k} className={`${btn} ${mode === k ? "bg-slate-700 text-strong" : "text-slate-400"}`} onClick={() => set({ ltMode: k })}>{k === "live" ? "Live" : "Historical"}</button>
         ))}
         {isLive ? (
           <>

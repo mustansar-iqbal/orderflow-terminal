@@ -12,6 +12,7 @@ import { IndicatorSeries, type ChartLike } from "../lib/indicators/series";
 import { useIndStatus } from "../lib/indicators/status";
 import { useIndicators } from "../lib/indicators/store";
 import { useSetting, useSettings, getS } from "../lib/settings/store";
+import { chartColors, lwTheme, useChartColors } from "../lib/theme";
 import { useUi } from "../lib/ui";
 import { live } from "../store";
 import ErrorBoundary from "./ErrorBoundary";
@@ -81,14 +82,14 @@ export function IndicatorOverlays({ chart, rev }: { chart: IChartApi; rev: numbe
 
 /** One lightweight-charts instance for a pane, time-synced with the main chart. Every member is an isolated series on this chart (shared axis). */
 function PaneChart({ main, members, rev }: { main: IChartApi; members: IndicatorInstance[]; rev: number }) {
-  const el = useRef<HTMLDivElement>(null), [chart, setChart] = useState<IChartApi | null>(null);
+  const el = useRef<HTMLDivElement>(null), [chart, setChart] = useState<IChartApi | null>(null), cc = useChartColors();
   useEffect(() => {
+    const th = lwTheme(chartColors());
     const c = createChart(el.current!, {
-      autoSize: true, layout: { background: { color: getS<string>("chart.bg") }, textColor: "#848e9c", fontSize: 11 },
-      grid: { vertLines: { color: getS<string>("chart.gridColor") }, horzLines: { color: getS<string>("chart.gridColor") } },
+      autoSize: true, layout: { ...th.layout, fontSize: 11 }, grid: th.grid,
       // follower of the main chart: never shifts on its own
-      timeScale: { visible: false, borderColor: "#2b3139", shiftVisibleRangeOnNewBar: false },
-      rightPriceScale: { borderColor: "#2b3139" }, crosshair: { horzLine: { visible: false, labelVisible: false } },
+      timeScale: { ...th.timeScale, visible: false, shiftVisibleRangeOnNewBar: false },
+      rightPriceScale: th.rightPriceScale, crosshair: { horzLine: { visible: false, labelVisible: false } },
     });
     let lock = false;
     const link = (from: IChartApi, to: IChartApi, upstream: boolean) => { const f = (r: { from: number; to: number } | null) => { if (lock || !r || (upstream && !input.gesture)) return; lock = true; try { to.timeScale().setVisibleLogicalRange(r); } finally { lock = false; } }; from.timeScale().subscribeVisibleLogicalRangeChange(f); return f; };
@@ -105,6 +106,7 @@ function PaneChart({ main, members, rev }: { main: IChartApi; members: Indicator
       c.remove(); setChart(null);
     };
   }, [main]);
+  useEffect(() => { chart?.applyOptions(lwTheme(cc)); }, [chart, cc.bg, cc.grid, cc.border, cc.axis]); // light / dark switch or a changed chart colour
   return <><div ref={el} className="h-full" />{chart && members.map((i) => <Isolated key={i.uid} inst={i}><PaneSeries chart={chart} inst={i} rev={rev} /></Isolated>)}</>;
 }
 
@@ -114,7 +116,7 @@ const HEADER_H = 22;
 function PaneView({ main, id, n, members, rev, first, last, fit, onResize }: { main: IChartApi; id: string; n: number; members: IndicatorInstance[]; rev: number; first: boolean; last: boolean; fit?: number; onResize: (id: string, h: number) => void }) {
   const lay = useIndLayout(), [def, min, max, labels, values] = [useSetting<number>("ind.paneHeight"), useSetting<number>("ind.paneMin"), useSetting<number>("ind.paneMax"), useSetting<boolean>("ind.labels"), useSetting<boolean>("ind.values")];
   const h = fit ?? clampH(lay.h[id], min, max, def), collapsed = !!lay.collapsed[id], I = useIndicators.getState(), custom = lay.custom.includes(id), empty = !members.length, [over, setOver] = useState(false);
-  const btn = "px-1 hover:text-white disabled:opacity-30 disabled:hover:text-slate-400";
+  const btn = "px-1 hover:text-strong disabled:opacity-30 disabled:hover:text-slate-400";
   const droppable = () => { const list = useIndicators.getState().list, d = list.find((i) => i.uid === dnd.uid); return !!d && d.pane !== id && paneAccepts(list, id, unitOf(d.id)); };
   return (
     <div className="shrink-0 border-t border-line" data-pane={id}>
@@ -161,7 +163,7 @@ export function IndicatorLegend() {
   const list = useIndicators((s) => s.list), enabled = useSetting<boolean>("ind.enabled"), labels = useSetting<boolean>("ind.labels"), values = useSetting<boolean>("ind.values"), open = useSetting<boolean>("ind.legendOpen");
   const set = useSettings.getState().set;
   if (!list.length) return null;
-  const { main } = groupPanes(list), hidden = list.filter((i) => !i.visible).length, tb = "px-1 hover:text-white";
+  const { main } = groupPanes(list), hidden = list.filter((i) => !i.visible).length, tb = "px-1 hover:text-strong";
   return (
     <div data-nodraw className="absolute left-12 bottom-8 z-30 flex flex-col gap-1 text-[11px] max-w-[75%]"
       onDragOver={(e) => { const d = list.find((i) => i.uid === dnd.uid); if (d && d.pane !== "main" && canOverlay(d.id)) e.preventDefault(); }}

@@ -11,7 +11,7 @@ const hms = (ms: number) => new Date(ms).toISOString().slice(11, 19);
 const ago = (ms: number) => (ms < 1000 ? "<1s" : ms < 60e3 ? `${Math.floor(ms / 1e3)}s` : `${Math.floor(ms / 60e3)}m ${Math.floor((ms % 60e3) / 1e3)}s`);
 const cls = (side: string) => (side === "LONG" ? "text-down" : "text-up"); // Red = LONG liquidated, Green = SHORT liquidated
 const sel = "bg-bg border border-line rounded px-1 py-0.5 text-slate-200 text-xs";
-const btn = "px-2 h-6 rounded text-xs border border-line text-slate-400 hover:text-white";
+const btn = "px-2 h-6 rounded text-xs border border-line text-slate-400 hover:text-strong";
 
 const STATE_TEXT = {
   BACKEND_DOWN: ["text-down", "Backend WebSocket disconnected - showing events received before the disconnect"],
@@ -152,7 +152,7 @@ export default function Liquidations() {
     <div className="h-full flex flex-col overflow-hidden">
       <Stats list={list} scope={scope} setScope={setScope} />
       <div className="flex items-center gap-1 px-2 shrink-0 border-b border-line/60">
-        {SUB.map(([id, label]) => <button key={id} onClick={() => setSub(id)} className={`px-3 py-1 text-xs ${sub === id ? "text-accent border-b border-accent" : "text-slate-400 hover:text-white"}`}>{label}</button>)}
+        {SUB.map(([id, label]) => <button key={id} onClick={() => setSub(id)} className={`px-3 py-1 text-xs ${sub === id ? "text-accent border-b border-accent" : "text-slate-400 hover:text-strong"}`}>{label}</button>)}
         <span className={`ml-auto text-xs ${STATE_TEXT[state][0]}`}>● {state.replace(/_/g, " ").toLowerCase()}</span>
       </div>
       <div className="flex-1 min-h-0">{sub === "feed" ? <Feed /> : sub === "heat" ? <LiqHeatmap /> : sub === "clusters" ? <Clusters /> : <Diag />}</div>

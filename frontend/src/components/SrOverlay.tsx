@@ -6,6 +6,7 @@ import { displayZones, Zone, zoneLines } from "../lib/sr";
 import { getS, useSettings } from "../lib/settings/store";
 import { ltVisible } from "../lib/largeFeed";
 import { live, useStore } from "../store";
+import { pal } from "../lib/theme";
 import { ltCfg } from "../ws";
 
 const RGB = { S: "14,203,129", R: "246,70,93", L: "252,213,53", M: "132,142,156" } as const;
@@ -78,7 +79,7 @@ export default function SrOverlay({ chart, series, rev }: Props) {
     const { shown, hidden } = placeLabels(labels, maxL);
     for (const l of labels) {
       if (!shown.has(l.id)) continue;
-      if (l.bg) { g.fillStyle = "rgba(11,14,17,0.78)"; g.fillRect(l.x - 2, l.base - 10, l.w + 4, 12); }
+      if (l.bg) { g.fillStyle = pal().label; g.fillRect(l.x - 2, l.base - 10, l.w + 4, 12); }
       g.fillStyle = `rgb(${l.rgb})`; g.fillText(l.text, l.x, l.base);
     }
     if (hidden.length) { const t = `+${hidden.length} labels hidden · hover lines for details`; g.fillStyle = "rgba(148,163,184,0.9)"; g.fillText(t, plotW - g.measureText(t).width - 6, h - 6); }

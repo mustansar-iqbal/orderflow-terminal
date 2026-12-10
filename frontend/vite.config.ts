@@ -10,5 +10,5 @@ export default defineConfig({
     port: 5173,
     proxy: { "/api": backend, "/ai-api": { target: ai, rewrite: (p) => p.replace(/^\/ai-api/, "") }, "/ws": { target: backend, ws: true } },
   },
-  test: { environment: "node" },
+  test: { environment: "node", css: { include: [/index\.css\?raw/] } }, // theme.test.ts reads the raw stylesheet
 });

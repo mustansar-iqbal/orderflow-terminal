@@ -6,7 +6,7 @@ const GROUPS: [string, [string, string][]][] = [
   ["Volume profile", [["vp.visible", "Visible range"], ["vp.session", "Session"], ["vp.composite", "Composite"], ["vp.fixed", "Fixed range"], ["vp.developing", "Developing POC / VA"], ["vp.hvn", "HVN"], ["vp.lvn", "LVN"]]],
   ["Levels", [["lv.pd", "Prev day H/L"], ["lv.pw", "Prev week H/L"], ["lv.sess", "Session H/L"], ["lv.ib", "Initial balance"], ["lv.or", "Opening range"], ["lv.avwap", "Anchored VWAP"]]],
 ];
-const btn = "px-2 h-6 rounded border border-line text-slate-300 hover:text-white";
+const btn = "px-2 h-6 rounded border border-line text-slate-300 hover:text-strong";
 
 /** Quick toggles for profiles and reference levels (every option also lives in Settings → Volume Profile / Levels). */
 export default function AuctionMenu({ onFixVisible, onAnchorVwap }: { onFixVisible: () => void; onAnchorVwap: () => void }) {
@@ -20,7 +20,7 @@ export default function AuctionMenu({ onFixVisible, onAnchorVwap }: { onFixVisib
   return (
     <div ref={box} className="relative">
       <button title="Volume profiles and reference levels" aria-expanded={open} aria-pressed={any} onClick={() => setOpen((v) => !v)}
-        className={`px-1.5 rounded border ${any ? "border-violet-400 text-violet-300 bg-bg/80" : "border-line text-slate-300 bg-bg/80 hover:text-white"}`}>Profile ▾</button>
+        className={`px-1.5 rounded border ${any ? "border-violet-400 text-violet-300 bg-bg/80" : "border-line text-slate-300 bg-bg/80 hover:text-strong"}`}>Profile ▾</button>
       {open && (
         <div className="absolute right-0 top-6 z-30 w-60 bg-panel border border-line rounded shadow-xl p-2 text-xs text-slate-300 space-y-2">
           {GROUPS.map(([title, rows]) => (

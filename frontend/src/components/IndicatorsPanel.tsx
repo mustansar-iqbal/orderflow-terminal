@@ -12,7 +12,7 @@ import { DRAWER_W, useUi, type DrawerTab } from "../lib/ui";
 import { InstanceEditor, detail, dnd, field, label, openMenu, paneName } from "./InstanceEditor";
 
 const CATEGORIES = ["Trend", "Momentum", "Volatility", "Volume", "Order Flow"] as const;
-const icon = "px-1 text-slate-400 hover:text-white";
+const icon = "px-1 text-slate-400 hover:text-strong";
 const RAIL_W = 184;
 const TABS: [DrawerTab, string][] = [["active", "Active"], ["library", "Library"], ["templates", "Templates"], ["backups", "Backups"]];
 
@@ -45,7 +45,7 @@ function PaneManager() {
   return (
     <div className="mt-2 pt-2 border-t border-line text-xs">
       <div className="flex items-center mb-1"><b className="text-slate-300">Panes</b>
-        <button className="ml-auto px-1.5 rounded border border-line text-slate-300 hover:text-white" title="Create an empty pane, then drag indicators onto it or use Placed in / right-click → Move to" onClick={() => I.addPane()}>+ New pane</button></div>
+        <button className="ml-auto px-1.5 rounded border border-line text-slate-300 hover:text-strong" title="Create an empty pane, then drag indicators onto it or use Placed in / right-click → Move to" onClick={() => I.addPane()}>+ New pane</button></div>
       {!panes.length && <div className="text-slate-500">No panes — oscillators and volume indicators open one each. Price indicators draw on the main chart.</div>}
       {panes.map((p, k) => { const custom = lay.custom.includes(p.id), hidden = !!lay.hidden[p.id]; return (
         <div key={p.id} data-pane-row={p.id} onDragOver={(e) => droppable(p.id) && e.preventDefault()} onDrop={(e) => { e.preventDefault(); if (dnd.uid && droppable(p.id)) I.setPane(dnd.uid, p.id); dnd.end(); }}
@@ -69,12 +69,12 @@ function Backups() {
   return (
     <div className="space-y-2 text-xs">
       <div className="text-slate-500">Automatic backups of ALL saved data (indicators, layouts, presets, drawings, settings) are taken at start-up and before any destructive action (remove all, preset / template apply, layout reset, deleting presets or drawing sets). The newest 20 are kept. Restoring first backs up the current state, then reloads the page.</div>
-      <div className="flex items-center gap-2"><button className="px-2 h-6 rounded border border-line text-slate-300 hover:text-white" onClick={() => { setMsg(makeBackup("manual backup") ? "Backup saved." : "Nothing changed since the last backup."); setList(listBackups()); }}>Back up now</button><span className="text-slate-400">{msg}</span></div>
+      <div className="flex items-center gap-2"><button className="px-2 h-6 rounded border border-line text-slate-300 hover:text-strong" onClick={() => { setMsg(makeBackup("manual backup") ? "Backup saved." : "Nothing changed since the last backup."); setList(listBackups()); }}>Back up now</button><span className="text-slate-400">{msg}</span></div>
       {!list.length && <div className="text-slate-500">No backups yet.</div>}
       {list.map((b) => (
         <div key={b.id} className="flex items-center gap-1 border border-line rounded px-2 py-1">
           <div className="flex-1 min-w-0"><div className="truncate text-slate-200">{b.reason}</div><div className="text-slate-500">{new Date(b.at).toLocaleString()} · {count(b.data)} indicators · {Object.keys(b.data).length} keys</div></div>
-          <button className="px-1.5 rounded border border-line text-slate-300 hover:text-white" onClick={() => { if (window.confirm(`Restore the backup from ${new Date(b.at).toLocaleString()} (${count(b.data)} indicators)?\nYour current data is backed up first, then the page reloads.`) && restoreBackup(b.id)) window.location.reload(); }}>Restore</button>
+          <button className="px-1.5 rounded border border-line text-slate-300 hover:text-strong" onClick={() => { if (window.confirm(`Restore the backup from ${new Date(b.at).toLocaleString()} (${count(b.data)} indicators)?\nYour current data is backed up first, then the page reloads.`) && restoreBackup(b.id)) window.location.reload(); }}>Restore</button>
           <button className="text-down px-1" aria-label="Delete backup" onClick={() => { deleteBackup(b.id); setList(listBackups()); }}>✕</button>
         </div>))}
     </div>
@@ -85,9 +85,9 @@ function Drawer() {
   const I = useIndicators(), enabled = useSetting<boolean>("ind.enabled"), err = useIndStatus((s) => s.err), { drawer, tab, editUid } = useUi(), ui = useUi.getState();
   const [q, setQ] = useState(""), [tpl, setTpl] = useState(""), [over, setOver] = useState<string | null>(null);
   useEffect(() => { if (editUid) document.querySelector(`[data-row="${editUid}"]`)?.scrollIntoView({ block: "nearest" }); }, [editUid, tab]);
-  const tabBtn = ([t, text]: [DrawerTab, string]) => <button key={t} role="tab" aria-selected={tab === t} onClick={() => ui.setTab(t)} className={`px-3 h-8 border-b-2 ${tab === t ? "border-accent text-slate-100" : "border-transparent text-slate-400 hover:text-white"}`}>{text}{t === "active" ? ` (${I.list.length})` : ""}</button>;
+  const tabBtn = ([t, text]: [DrawerTab, string]) => <button key={t} role="tab" aria-selected={tab === t} onClick={() => ui.setTab(t)} className={`px-3 h-8 border-b-2 ${tab === t ? "border-accent text-slate-100" : "border-transparent text-slate-400 hover:text-strong"}`}>{text}{t === "active" ? ` (${I.list.length})` : ""}</button>;
   const hits = INDICATORS.filter((d) => `${d.name} ${d.group} ${d.id}`.toLowerCase().includes(q.trim().toLowerCase()));
-  const count = (id: string) => I.list.filter((i) => i.id === id).length, hdr = "text-xs px-1.5 rounded border border-line text-slate-300 hover:text-white";
+  const count = (id: string) => I.list.filter((i) => i.id === id).length, hdr = "text-xs px-1.5 rounded border border-line text-slate-300 hover:text-strong";
   return (<>
     <div className="flex items-center gap-1.5 px-2 h-9 border-b border-line shrink-0">
       <button className={icon} title="Collapse to the quick-access list" aria-label="Collapse drawer" onClick={() => ui.setDrawer({ collapsed: true })}>»</button>

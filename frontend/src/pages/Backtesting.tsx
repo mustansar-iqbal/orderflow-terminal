@@ -113,7 +113,7 @@ export default function Backtesting() {
       {error && <Notice tone="bad">{error}</Notice>}
       {job?.state === "cancelled" && <Notice tone="info">Backtest cancelled.</Notice>}
       <div role="tablist" className="flex gap-1 border-b border-line">{(["results", "compare", "optimize", "saved"] as Tab[]).map((t) =>
-        <button key={t} role="tab" aria-selected={tab === t} onClick={() => setTab(t)} className={`px-3 h-8 text-xs capitalize ${tab === t ? "text-accent border-b-2 border-accent" : "text-slate-400 hover:text-white"}`}>{t}</button>)}</div>
+        <button key={t} role="tab" aria-selected={tab === t} onClick={() => setTab(t)} className={`px-3 h-8 text-xs capitalize ${tab === t ? "text-accent border-b-2 border-accent" : "text-slate-400 hover:text-strong"}`}>{t}</button>)}</div>
 
       {tab === "results" && (run ? <>
         {results.length > 1 && <div className="flex gap-1 flex-wrap">{results.map((r, i) => <button key={r.id} className={`${btn} ${i === idx ? "border-accent text-accent" : ""}`} onClick={() => setIdx(i)}>{r.strategy_name}</button>)}</div>}

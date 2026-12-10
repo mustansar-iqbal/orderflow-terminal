@@ -21,7 +21,7 @@ export default function SettingsPage() {
           {be === null ? <p className="text-slate-400">Checking GET /api/health…</p> : be === "error" ? <Notice tone="bad">GET /api/health failed.</Notice> : (
             <div className="grid grid-cols-2 gap-3"><Stat label="Status" value={be.status} /><Stat label="Feed OK" value={String(be.feed_ok)} sub="WebSocket freshness only" /><Stat label="Market data" value={be.market_data?.status ?? "—"} sub={be.market_data?.reasons.join("; ")} /><Stat label="Last event age" value={be.last_event_age_s === null ? "—" : `${be.last_event_age_s.toFixed(1)}s`} /></div>)}
         </Card>
-        <Card title="AI service" right={<button className="text-xs normal-case text-slate-400 hover:text-white" onClick={() => void refreshHealth()}>Re-check</button>}>
+        <Card title="AI service" right={<button className="text-xs normal-case text-slate-400 hover:text-strong" onClick={() => void refreshHealth()}>Re-check</button>}>
           {!healthChecked ? <p className="text-slate-400">Checking…</p> : !health ? <Notice tone="bad">Unreachable at {AI_BASE}/health.</Notice> : (
             <div className="grid grid-cols-2 gap-3"><Stat label="Service" value={health.service} sub={utc(health.server_ms)} /><Stat label="Provider" value={`${health.provider.provider} · ${health.provider.state}`} /><Stat label="Bedrock" value={st} sub="read-only; enabled only via the service's own authorised configuration" /><Stat label="Detail" value={<span className="text-xs whitespace-normal">{health.provider.detail}</span>} /></div>)}
         </Card>

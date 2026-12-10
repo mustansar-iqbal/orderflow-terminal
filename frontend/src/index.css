@@ -1,8 +1,29 @@
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
+
+/* Theme tokens (space-separated RGB so Tailwind opacity modifiers like bg-bg/80 keep working). Dark is the default; lib/theme.ts sets data-theme from the OS / user choice. */
+:root {
+  color-scheme: dark;
+  --c-bg: 11 14 17; --c-panel: 22 26 30; --c-line: 43 49 57; --c-up: 14 203 129; --c-down: 246 70 93; --c-accent: 252 213 53; --c-strong: 255 255 255;
+  --c-slate-100: 241 245 249; --c-slate-200: 226 232 240; --c-slate-300: 203 213 225; --c-slate-400: 148 163 184; --c-slate-500: 100 116 139; --c-slate-600: 71 85 105; --c-slate-700: 51 65 85;
+}
+:root[data-theme="light"] {
+  color-scheme: light;
+  --c-bg: 243 245 248; --c-panel: 255 255 255; --c-line: 213 219 227; --c-up: 10 143 99; --c-down: 214 51 74; --c-accent: 166 124 0; --c-strong: 11 14 17;
+  --c-slate-100: 15 23 42; --c-slate-200: 30 41 59; --c-slate-300: 51 65 85; --c-slate-400: 71 85 105; --c-slate-500: 100 116 139; --c-slate-600: 148 163 184; --c-slate-700: 203 213 225;
+}
+
 html, body, #root { height: 100%; margin: 0; }
 body { font-family: ui-sans-serif, system-ui, sans-serif; font-size: 13px; overflow: hidden; }
 .mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-variant-numeric: tabular-nums; }
 
 .drawing-active, .drawing-active * { cursor: crosshair !important; }
+
+/* Light theme: the pale accent text shades of the dark UI are unreadable on white, so swap them for darker equivalents. */
+:root[data-theme="light"] .text-amber-300, :root[data-theme="light"] .text-amber-400, :root[data-theme="light"] .text-yellow-400 { color: rgb(180 83 9); }
+:root[data-theme="light"] .text-emerald-400 { color: rgb(4 120 87); }
+:root[data-theme="light"] .text-sky-300 { color: rgb(3 105 161); }
+:root[data-theme="light"] .text-violet-300 { color: rgb(109 40 217); }
+:root[data-theme="light"] .text-red-300 { color: rgb(185 28 28); }
+:root[data-theme="light"] .border-emerald-500, :root[data-theme="light"] .border-emerald-700 { border-color: rgb(4 120 87); }

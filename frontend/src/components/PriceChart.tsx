@@ -21,6 +21,7 @@ import { useIndLayout } from "../lib/indicators/layout";
 import { groupPanes } from "../lib/indicators/panes";
 import { useIndicators } from "../lib/indicators/store";
 import { getS, useSetting, useSettings } from "../lib/settings/store";
+import { chartColors, lwTheme, useChartColors, type ChartColors } from "../lib/theme";
 import { KIND_LABEL, type SignalKind } from "../lib/orderflow";
 import { useFlowSignals } from "../lib/useFlow";
 import { useUi } from "../lib/ui";
@@ -38,13 +39,13 @@ const SR_OVERLAYS: [keyof SrOverlays, string, string][] = [
   ["trades", "Trades", "Large executed aggTrades: live-only (new since activation) in Live mode, history in Historical mode"],
 ];
 const UP = "#0ecb81", DOWN = "#f6465d";
-const base = {
-  layout: { background: { color: "#0b0e11" }, textColor: "#848e9c", fontSize: 12 },
-  grid: { vertLines: { color: "#1c2128" }, horzLines: { color: "#1c2128" } },
+const mkBase = (c: ChartColors) => ({
+  layout: { background: { color: c.bg }, textColor: c.axis, fontSize: 12 },
+  grid: { vertLines: { color: c.grid }, horzLines: { color: c.grid } },
   crosshair: { mode: 0 },
-  timeScale: { timeVisible: true, secondsVisible: false, borderColor: "#2b3139", rightOffset: 6, minBarSpacing: 1, lockVisibleTimeRangeOnResize: true },
-  rightPriceScale: { borderColor: "#2b3139" },
-};
+  timeScale: { timeVisible: true, secondsVisible: false, borderColor: c.border, rightOffset: 6, minBarSpacing: 1, lockVisibleTimeRangeOnResize: true },
+  rightPriceScale: { borderColor: c.border },
+});
 const fmtS = (v: number) => `${v < 0 ? "-" : "+"}${fmtV(Math.abs(v))}`; // signed + K/M for negatives too (fmtV only abbreviates positives)
 const T = (ms: number) => (ms / 1000) as UTCTimestamp;
 const fmtV = (v: number) => (v >= 1e6 ? `${(v / 1e6).toFixed(2)}M` : v >= 1e3 ? `${(v / 1e3).toFixed(2)}K` : v.toFixed(2));
@@ -66,7 +67,7 @@ export default function PriceChart({ showDelta = true }: { showDelta?: boolean }
   const key = `${symbol}|${interval}`;
   const [hover, setHover] = useState<number | null>(null), [away, setAway] = useState(false);
   const [api, setApi] = useState<{ chart: IChartApi; series: ISeriesApi<"Candlestick"> } | null>(null);
-  const upCol = useSetting<string>("chart.up"), downCol = useSetting<string>("chart.down"), bg = useSetting<string>("chart.bg"), gridOn = useSetting<boolean>("chart.grid"), gridCol = useSetting<string>("chart.gridColor");
+  const upCol = useSetting<string>("chart.up"), downCol = useSetting<string>("chart.down"), gridOn = useSetting<boolean>("chart.grid"), cc = useChartColors();
   const scaleMode = useSetting<number>("chart.scaleMode"), xhair = useSetting<number>("chart.crosshair"), volOn = useSetting<boolean>("chart.volume"), secs = useSetting<boolean>("chart.seconds"), rightOff = useSetting<number>("chart.rightOffset"), autoFollow = useSetting<boolean>("chart.autoFollow"), defBars = useSetting<number>("chart.defaultBars");
   const cvdShow = useSetting<boolean>("cvd.show"), cvdLine = useSetting<boolean>("cvd.line"), cvdBars = useSetting<boolean>("cvd.bars"), absShow = useSetting<boolean>("abs.show"), divShow = useSetting<boolean>("div.show");
   const signals = useFlowSignals(), mainMinH = useSetting<number>("ind.mainMinH"), panesMaxPct = useSetting<number>("ind.panesMaxPct");
@@ -84,6 +85,7 @@ export default function PriceChart({ showDelta = true }: { showDelta?: boolean }
   const ov = useStore((x) => x.liqOverlays), sel = useStore((x) => x.liqSel), sov = useStore((x) => x.srOverlays);
 
   useEffect(() => {
+    const base = mkBase(chartColors());
     const c1 = createChart(top.current!, { ...base, autoSize: true });
     // Follower chart: mirrors c1's range, never shifts on its own (two charts shifting on the same tick fight over the range).
     const c2 = createChart(bot.current!, { ...base, timeScale: { ...base.timeScale, shiftVisibleRangeOnNewBar: false }, autoSize: true });
@@ -93,7 +95,7 @@ export default function PriceChart({ showDelta = true }: { showDelta?: boolean }
     c1.priceScale("vol").applyOptions({ scaleMargins: { top: 0.82, bottom: 0 } });
     const delta = c2.addHistogramSeries({ priceScaleId: "left", lastValueVisible: false, priceLineVisible: false });
     const cvd = c2.addLineSeries({ color: "#fcd535", lineWidth: 2, priceScaleId: "right", priceLineVisible: false });
-    c2.priceScale("left").applyOptions({ visible: true, borderColor: "#2b3139" });
+    c2.priceScale("left").applyOptions({ visible: true, borderColor: base.rightPriceScale.borderColor });
     const unalign = [alignScales(c1, { main: true }), alignScales(c2, { ownLeft: true })];
     let lock = false;
     const sync = (from: IChartApi, to: IChartApi, upstream: boolean) => from.timeScale().subscribeVisibleLogicalRangeChange((r) => {
@@ -192,15 +194,16 @@ export default function PriceChart({ showDelta = true }: { showDelta?: boolean }
 
   useEffect(() => { // user-controlled appearance; never touches data
     const c = s.current; if (!c) return;
-    const common = { layout: { background: { color: bg } }, grid: { vertLines: { visible: gridOn, color: gridCol }, horzLines: { visible: gridOn, color: gridCol } }, crosshair: { mode: xhair } };
-    c.c1.applyOptions({ ...common, rightPriceScale: { mode: scaleMode }, timeScale: { secondsVisible: secs } });
-    c.c2.applyOptions({ ...common, timeScale: { secondsVisible: secs } });
+    const th = lwTheme(cc), common = { layout: th.layout, grid: { vertLines: { visible: gridOn, color: cc.grid }, horzLines: { visible: gridOn, color: cc.grid } }, crosshair: { mode: xhair } };
+    c.c1.applyOptions({ ...common, rightPriceScale: { mode: scaleMode, borderColor: cc.border }, timeScale: { secondsVisible: secs, borderColor: cc.border } });
+    c.c2.applyOptions({ ...common, rightPriceScale: { borderColor: cc.border }, timeScale: { secondsVisible: secs, borderColor: cc.border } });
+    c.c2.priceScale("left").applyOptions({ borderColor: cc.border });
     // Footprint view: the cluster layer draws the OHLC strip itself, so the series candle goes invisible (it still drives the price scale and the last-price tag).
     const clear = "rgba(0,0,0,0)";
     c.candle.applyOptions(fpOn ? { upColor: clear, downColor: clear, wickUpColor: clear, wickDownColor: clear, priceLineColor: "#fcd535" }
       : { upColor: upCol, downColor: downCol, wickUpColor: upCol, wickDownColor: downCol, priceLineColor: "" });
     c.vol.applyOptions({ visible: volOn && !fpOn }); c.delta.applyOptions({ visible: cvdBars }); c.cvd.applyOptions({ visible: cvdLine });
-  }, [api, bg, gridOn, gridCol, scaleMode, xhair, volOn, secs, upCol, downCol, cvdBars, cvdLine]);
+  }, [api, cc.bg, cc.grid, cc.border, cc.axis, gridOn, scaleMode, xhair, volOn, secs, upCol, downCol, cvdBars, cvdLine]);
 
   // Viewport settings. Never bundled with the appearance effect above: applying timeScale.rightOffset re-scrolls the chart, which used to
   // yank the view back to live on every colour/grid/volume/CVD change.
@@ -262,15 +265,15 @@ export default function PriceChart({ showDelta = true }: { showDelta?: boolean }
       <div className={`absolute right-20 z-10 flex flex-wrap justify-end gap-1 text-[11px] max-w-[52%] ${fpOn ? "top-[34px]" : "top-1.5"}`}>
         {OVERLAYS.map(([key, label, tip]) => (
           <button key={key} title={tip} aria-pressed={ov[key]} onClick={() => { const n = { ...ov, [key]: !ov[key] }; localStorage.setItem("liqOverlays", JSON.stringify(n)); useStore.getState().set({ liqOverlays: n }); }}
-            className={`px-1.5 rounded border ${ov[key] ? "border-accent text-accent bg-bg/80" : "border-line text-slate-500 bg-bg/60 hover:text-white"}`}>{label}</button>
+            className={`px-1.5 rounded border ${ov[key] ? "border-accent text-accent bg-bg/80" : "border-line text-slate-500 bg-bg/60 hover:text-strong"}`}>{label}</button>
         ))}
         {SR_OVERLAYS.map(([key, label, tip]) => (
           <button key={key} title={tip} aria-pressed={sov[key]} onClick={() => { const n = { ...sov, [key]: !sov[key] }; localStorage.setItem("srOverlays", JSON.stringify(n)); useStore.getState().set({ srOverlays: n }); }}
-            className={`px-1.5 rounded border ${sov[key] ? "border-emerald-500 text-emerald-400 bg-bg/80" : "border-line text-slate-500 bg-bg/60 hover:text-white"}`}>{label}</button>
+            className={`px-1.5 rounded border ${sov[key] ? "border-emerald-500 text-emerald-400 bg-bg/80" : "border-line text-slate-500 bg-bg/60 hover:text-strong"}`}>{label}</button>
         ))}
         <AuctionMenu onFixVisible={fixVisible} onAnchorVwap={anchorVwap} />
-        <button title="Indicator library" className="px-1.5 rounded border border-line text-slate-300 bg-bg/80 hover:text-white" onClick={() => useUi.getState().open("ind")}>Indicators</button>
-        <button title="Settings" className="px-1.5 rounded border border-line text-slate-300 bg-bg/80 hover:text-white" onClick={() => useUi.getState().open("settings")}>⚙</button>
+        <button title="Indicator library" className="px-1.5 rounded border border-line text-slate-300 bg-bg/80 hover:text-strong" onClick={() => useUi.getState().open("ind")}>Indicators</button>
+        <button title="Settings" className="px-1.5 rounded border border-line text-slate-300 bg-bg/80 hover:text-strong" onClick={() => useUi.getState().open("settings")}>⚙</button>
         {sel && <button className="px-1.5 rounded border border-line text-slate-300 bg-bg/80" onClick={() => useStore.getState().set({ liqSel: null })} title="Clear cluster highlight">✕ cluster</button>}
       </div>
       {fpOn && <FootprintBar />}
@@ -291,11 +294,11 @@ export default function PriceChart({ showDelta = true }: { showDelta?: boolean }
           {([["−", "Zoom out", () => zoom(1.5)], ["+", "Zoom in", () => zoom(1 / 1.5)], ["Fit", "Fit all loaded candles", () => ts().fitContent()],
             ["Reset view", "Default zoom, latest candle, configured right margin", resetView],
             ["Diag", "Data diagnostics", () => setDiag((v) => !v)]] as [string, string, () => void][]).map(([l, t, f]) => (
-            <button key={l} title={t} onClick={f} className="px-1.5 rounded border border-line text-slate-300 bg-bg/80 hover:text-white">{l}</button>
+            <button key={l} title={t} onClick={f} className="px-1.5 rounded border border-line text-slate-300 bg-bg/80 hover:text-strong">{l}</button>
           ))}
           <button title={autoFollow ? "Auto-follow ON: the chart follows the newest candle while you are at the live edge" : "Auto-follow OFF: new candles never move the view"} aria-pressed={autoFollow}
             onClick={() => useSettings.getState().set("chart.autoFollow", !autoFollow)}
-            className={`px-1.5 rounded border ${autoFollow ? "border-accent text-accent bg-bg/80" : "border-line text-slate-500 bg-bg/60 hover:text-white"}`}>Follow</button>
+            className={`px-1.5 rounded border ${autoFollow ? "border-accent text-accent bg-bg/80" : "border-line text-slate-500 bg-bg/60 hover:text-strong"}`}>Follow</button>
         </div>
         {away && <button onClick={goLive} title="Jump back to the newest candle (live data kept updating while you were away)"
           className="absolute bottom-9 right-20 z-10 px-3 py-1 text-xs font-semibold rounded-full border border-accent text-accent bg-panel/95 shadow-lg hover:bg-accent hover:text-black">Go to Live ⇥</button>}
@@ -311,7 +314,7 @@ export default function PriceChart({ showDelta = true }: { showDelta?: boolean }
       </div>
       {cvdOn && !cvdFold && <Splitter axis="y" value={cvdH} onChange={(v) => useSettings.getState().set("cvd.height", v)} min={60} max={500} dir={-1} reset={160} />}
       <div className={cvdOn ? "shrink-0 relative overflow-hidden" : "hidden"} style={{ height: cvdPx }}>
-        <button className="absolute top-1 right-20 z-10 px-1 rounded border border-line text-[11px] text-slate-300 bg-bg/80 hover:text-white" aria-expanded={!cvdFold} title={cvdFold ? "Expand Delta / CVD pane" : "Collapse Delta / CVD pane"}
+        <button className="absolute top-1 right-20 z-10 px-1 rounded border border-line text-[11px] text-slate-300 bg-bg/80 hover:text-strong" aria-expanded={!cvdFold} title={cvdFold ? "Expand Delta / CVD pane" : "Collapse Delta / CVD pane"}
           onClick={() => useSettings.getState().set("cvd.collapsed", !cvdFold)}>{cvdFold ? "▸" : "▾"}</button>
         <span className="absolute top-1 left-3 z-10 mono text-xs text-slate-400 pointer-events-none bg-bg/70 rounded px-1" title="Delta = taker buy − taker sell per candle; CVD = running sum over the loaded candles">
           Delta{dp && <> <b className={dp.d >= 0 ? "text-up" : "text-down"}>{fmtS(dp.d)}{dp.pct !== null && ` (${dp.pct.toFixed(1)}%)`}</b> · CVD <b className="text-accent">{fmtS(dp.cvd)}</b> · {new Date(dp.t).toLocaleString([], { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" })}</>}

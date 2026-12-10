@@ -2,6 +2,7 @@ import { createChart, type IChartApi, type ISeriesApi, type SeriesMarker, type T
 import { useEffect, useRef, useState } from "react";
 import { api, type RunResult, type Trade } from "../../lib/backtest/api";
 import { INTERVAL_MS } from "../../lib/footprint";
+import { chartColors, lwTheme, useChartColors } from "../../lib/theme";
 import { Empty, Notice, num } from "../ui";
 
 const WINDOW = 90_000, HALF = 5_000; // candles: default chart window / half-window around a selected trade (endpoint limit is 100k)
@@ -50,12 +51,14 @@ export function Bars({ items, unit = "", height = 130 }: { items: { label: strin
 export function TradeChart({ run, selected, trades }: { run: RunResult; selected: Trade | null; trades: Trade[] }) {
   const host = useRef<HTMLDivElement>(null), chart = useRef<IChartApi | null>(null), series = useRef<ISeriesApi<"Candlestick"> | null>(null), lines = useRef<ReturnType<ISeriesApi<"Candlestick">["createPriceLine"]>[]>([]);
   const [err, setErr] = useState<string | null>(null), [loading, setLoading] = useState(true), tf = useRef(0), candles = useRef<number[][]>([]);
-  const ms = INTERVAL_MS[run.interval] ?? 300_000;
+  const ms = INTERVAL_MS[run.interval] ?? 300_000, cc = useChartColors();
+  useEffect(() => { chart.current?.applyOptions(lwTheme(cc)); }, [cc.bg, cc.grid, cc.border, cc.axis]);
   // The candles endpoint caps at 100k per request, so a long run shows its most recent WINDOW candles first and re-centres on a trade when one outside is selected.
   const [win, setWin] = useState({ from: Math.max(run.start, run.end - WINDOW * ms), to: run.end });
   useEffect(() => { setWin({ from: Math.max(run.start, run.end - WINDOW * ms), to: run.end }); }, [run.id, run.start, run.end, ms]);
   useEffect(() => {
-    const c = createChart(host.current!, { autoSize: true, layout: { background: { color: "#0b0e11" }, textColor: "#94a3b8" }, grid: { vertLines: { color: "#1e2329" }, horzLines: { color: "#1e2329" } }, timeScale: { timeVisible: true, borderColor: "#2b3139" }, rightPriceScale: { borderColor: "#2b3139" } });
+    const th = lwTheme(chartColors());
+    const c = createChart(host.current!, { autoSize: true, layout: th.layout, grid: th.grid, timeScale: { ...th.timeScale, timeVisible: true }, rightPriceScale: th.rightPriceScale });
     chart.current = c; series.current = c.addCandlestickSeries({ upColor: UP, downColor: DN, wickUpColor: UP, wickDownColor: DN, borderVisible: false });
     return () => { c.remove(); chart.current = series.current = null; };
   }, []);
