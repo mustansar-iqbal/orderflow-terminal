@@ -80,7 +80,8 @@ class BinanceRest:
 
     async def _get(self, path: str, **params):
         """GET with rate-limit awareness: on 429 honour Retry-After (Binance weight limit is per-IP/minute)."""
-        for attempt in range(4):
+        attempt = 0
+        while True:  # at most 4 requests: the 4th (attempt 3) 429 falls through to the >= 400 branch and raises
             try:
                 r = await self.http.get(path, params=params)
             except httpx.TimeoutException:
@@ -96,6 +97,7 @@ class BinanceRest:
                 wait = min(float(r.headers.get("Retry-After", 5)), 30)
                 log.warning("rest_rate_limited", path=path, retry_in_s=wait)
                 await asyncio.sleep(wait)
+                attempt += 1
                 continue
             if r.status_code >= 400:
                 err = classify_status(r)  # 451 is never retried here: callers back off, this layer must not hammer a restriction

@@ -10,5 +10,10 @@ export default defineConfig({
     port: 5173,
     proxy: { "/api": backend, "/ai-api": { target: ai, rewrite: (p) => p.replace(/^\/ai-api/, "") }, "/ws": { target: backend, ws: true } },
   },
-  test: { environment: "node", css: { include: [/index\.css\?raw/] } }, // theme.test.ts reads the raw stylesheet
+  test: {
+    environment: "node",
+    testTransformMode: { ssr: ["**/*"] }, // one transform for node and jsdom test files, else v8 merges the same source twice and reports phantom uncovered functions
+    css: { include: [/index\.css\?raw/] }, // theme.test.ts reads the raw stylesheet
+    coverage: { provider: "v8", include: ["src/**/*.{ts,tsx}"], exclude: ["**/*.test.*", "src/**/*.d.ts"], reporter: ["text", "json-summary"], thresholds: { 100: true } },
+  },
 });

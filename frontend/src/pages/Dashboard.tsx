@@ -45,7 +45,6 @@ export default function Dashboard() {
   const sl = useMemo(() => liqs.filter((x) => x.symbol === symbol), [liqs, symbol]), ls = liqStats(sl, now);
   const chg = t ? ((t.c - t.o) / t.o) * 100 : null, latest = runs[0] ? summarize(runs[0]) : null;
   const above = ind.ema !== null && pv.value !== null ? (pv.value >= ind.ema ? "above" : "below") : null;
-  const bookAge = book ? now - book.ts : null;
   return (
     <Page title={`Dashboard · ${symbol}`} subtitle="Live overview from the terminal backend and AI service. Values that are unavailable show “—”, never a placeholder number.">
       {pv.state !== "LIVE" && <Notice>Price is {pv.state}: {pv.detail}. Figures below may be stale.</Notice>}
@@ -93,7 +92,7 @@ export default function Dashboard() {
         <Card title="Order book (live only)" right={<Link to="/orderbook" className="text-accent normal-case">Depth →</Link>}>
           {!book ? <Empty>{status?.book_state === "waiting_snapshot" ? "Synchronising with the depth snapshot…" : "No order book yet."}</Empty> : <div className="grid grid-cols-2 gap-3">
             <Stat label="Spread" value={book.spread} /><Stat label="Imbalance (10)" value={book.imbalance === null ? "—" : `${(book.imbalance * 100).toFixed(0)}%`} />
-            <Stat label="Freshness" value={`${((bookAge ?? 0) / 1000).toFixed(1)}s`} tone={(bookAge ?? 0) > 5000 ? "text-amber-400" : undefined} sub="no history is kept" />
+            <Stat label="Freshness" value={`${((now - book.ts) / 1000).toFixed(1)}s`} tone={now - book.ts > 5000 ? "text-amber-400" : undefined} sub="no history is kept" />
             <Stat label="Resyncs / gaps" value={`${book.resyncs} / ${book.gaps}`} />
           </div>}
         </Card>

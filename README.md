@@ -201,10 +201,10 @@ docs/      Screenshots + historical-data / backtest plan
 ## Tests
 
 ```bash
-cd backend && .venv/bin/pytest -m "not live"    # unit: footprint, orderbook, backoff, liquidations, confluence, history, ...
+cd backend && .venv/bin/pytest -m "not live" --cov   # 100% line+branch gate (backend/.coveragerc); unit: footprint, orderbook, backoff, liquidations, confluence, history, ...
 cd backend && .venv/bin/pytest -m live -s       # REAL Binance: raw-vs-calculated, symbol switch, forced reconnect, 2 clients
-cd frontend && npx vitest run                   # indicators (+ causality audit), footprint, profile, drawings, settings, ...
-cd ai && ../ai/.venv/bin/pytest                 # AI service (offline, fake terminal, no model calls)
+cd frontend && npm run test:cov                # 100% gate (vite.config.ts); indicators (+ causality audit), footprint, profile, drawings, settings, ...
+cd ai && ../ai/.venv/bin/pytest --cov          # 100% gate (ai/.coveragerc); AI service (offline, fake terminal, no model calls)
 ```
 
 ## Known limitations (honest status)

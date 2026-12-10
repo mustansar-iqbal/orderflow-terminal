@@ -21,7 +21,6 @@ export function levelsCoherent(t: TraderProposal): boolean {
 export function riskReward(t: TraderProposal | null): { risk: number; rewards: { tp: number; reward: number; rr: number }[] } | null {
   if (!t || !levelsCoherent(t)) return null;
   const mid = (t.entry_low! + t.entry_high!) / 2, risk = Math.abs(mid - t.stop_loss!);
-  if (!(risk > 0)) return null;
   return { risk, rewards: t.take_profits.map((tp) => ({ tp, reward: Math.abs(tp - mid), rr: Math.abs(tp - mid) / risk })) };
 }
 

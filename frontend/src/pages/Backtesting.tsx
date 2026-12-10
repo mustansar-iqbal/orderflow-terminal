@@ -65,7 +65,7 @@ export default function Backtesting() {
     finally { setBusy(false); jobId.current = null; }
   };
   const cancel = () => { if (jobId.current) void api.cancel(jobId.current).catch((e: Error) => setError(e.message)); };
-  const save = async () => { if (!lastJob.current) return; try { const ids = await api.save(lastJob.current, ""); setSavedMsg(`Saved ${ids.length} result(s)`); } catch (e) { setError((e as Error).message); } };
+  const save = async (job: string) => { try { const ids = await api.save(job, ""); setSavedMsg(`Saved ${ids.length} result(s)`); } catch (e) { setError((e as Error).message); } };
   const loadSaved = () => api.runs().then(setSaved).catch((e: Error) => setError(e.message));
   useEffect(() => { if (tab === "saved") void loadSaved(); }, [tab]);
   const openSaved = async (ids: string[]) => { try { setResults(await Promise.all(ids.map(api.run))); setIdx(0); lastJob.current = null; setTab(ids.length > 1 ? "compare" : "results"); } catch (e) { setError((e as Error).message); } };
@@ -98,12 +98,12 @@ export default function Backtesting() {
           <span key={s.id} className={`flex items-center gap-1.5 px-2 h-8 rounded border text-xs ${active === s.id ? "border-accent text-accent" : "border-line text-slate-300"}`}>
             <input type="checkbox" aria-label={`run ${s.name}`} checked={selected.includes(s.id)} onChange={(e) => setSelected(e.target.checked ? [...selected, s.id] : selected.filter((x) => x !== s.id))} />
             <button onClick={() => setActive(s.id)} title={s.description}>{s.name}</button></span>))}</div>
-        {info && <><p className="text-[11px] text-slate-400 mb-2">{info.description}</p><ParamForm def={info.schema} value={params[active] ?? {}} onChange={(p) => setParams({ ...params, [active]: p })} /></>}
+        {info && <><p className="text-[11px] text-slate-400 mb-2">{info.description}</p><ParamForm def={info.schema} value={params[active]} onChange={(p) => setParams({ ...params, [active]: p })} /></>}
       </Card>
       <div className="flex flex-wrap items-center gap-2">
         <button className={btnPrimary} disabled={busy || !rangeOk || !strategies.length} onClick={() => void launch("run")}>Run Backtest{selected.length > 1 ? ` (${selected.length} strategies)` : ""}</button>
         <button className={btn} disabled={!busy} onClick={cancel}>Cancel Backtest</button>
-        <button className={btn} disabled={busy || !lastJob.current} onClick={() => void save()} title="Persist the last run's results in the local database">Save Backtest</button>
+        <button className={btn} disabled={busy || !lastJob.current} onClick={() => lastJob.current && void save(lastJob.current)} title="Persist the last run's results in the local database">Save Backtest</button>
         <button className={btn} disabled={results.length < 2} onClick={() => setTab("compare")} title="Run 2+ strategies (tick several) or load saved results">Compare Results</button>
         {savedMsg && <span className="text-xs text-up">{savedMsg}</span>}
         {job && busy && <div className="flex-1 min-w-48" role="progressbar" aria-valuenow={Math.round(job.progress * 100)} aria-valuemin={0} aria-valuemax={100}>

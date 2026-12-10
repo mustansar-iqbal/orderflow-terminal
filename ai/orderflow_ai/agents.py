@@ -197,10 +197,7 @@ def _scan(text: str, *, quantity: bool = False, windows: frozenset[int] = frozen
                               or (int(whole) in windows and _DURATION_PREP.search(text[:m.start()]))))  # a packet window needs a duration cue too: "delta: 60m" is a size
         if quantity and (suffix in _NON_QTY_SUFFIX or is_timeframe or is_window or (_NON_QTY_AFTER.match(text, m.end()) and not suffix)):
             continue
-        try:
-            v = float(whole.replace(",", "").replace("_", "") + (frac or "") + (exp or ""))
-        except ValueError:
-            v = float("inf")
+        v = float(whole.replace(",", "").replace("_", "") + (frac or "") + (exp or ""))  # _NUM guarantees a float()-parsable shape (overflow gives inf, never an error)
         scale = _SCALE.get(suffix, 1.0) * {"thousand": 1e3, "million": 1e6, "billion": 1e9}.get(word or "", 1.0)
         v *= scale
         out.append((v, max(v * NUMBER_TOLERANCE, 0.5 * 10 ** -(len(frac or ".") - 1) * scale) + 0.005, sign if sign in ("+", "-") else "", m.start(), m.end()))

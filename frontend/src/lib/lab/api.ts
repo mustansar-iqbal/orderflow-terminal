@@ -49,5 +49,8 @@ export const failureText = (f: ScriptFailure): string => `${f.line ? `line ${f.l
 /** A new script name that is not in `taken`: "x.py" -> "x (copy).py" -> "x (copy 2).py". */
 export function copyName(name: string, taken: string[]): string {
   const m = /^(.*?)(\.py)?$/.exec(name), base = m![1].replace(/ \(copy( \d+)?\)$/, ""), ext = m![2] ?? "";
-  for (let i = 1; ; i++) { const n = `${base} (copy${i > 1 ? ` ${i}` : ""})${ext}`; if (!taken.includes(n)) return n; }
+  const named = (i: number): string => `${base} (copy${i > 1 ? ` ${i}` : ""})${ext}`;
+  let i = 1;
+  while (taken.includes(named(i))) i++;
+  return named(i);
 }

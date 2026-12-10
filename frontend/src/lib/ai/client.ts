@@ -34,16 +34,18 @@ async function request<T>(path: string, init: RequestInit, timeoutMs: number, pa
   let timedOut = false;
   const timer = setTimeout(() => { timedOut = true; ctl.abort(); }, timeoutMs);
   outer?.addEventListener("abort", () => ctl.abort(), { once: true });
-  try {
-    const r = await fetch(`${AI_BASE}${path}`, { ...init, signal: ctl.signal });
-    if (!r.ok) throw await failFrom(r);
-    return parse(await r.json());
-  } catch (e) {
-    if (e instanceof AiError) throw e;
-    if (timedOut) throw new AiError("timeout", `no response within ${Math.round(timeoutMs / 1000)}s`);
-    if (e instanceof DOMException && e.name === "AbortError") throw e; // caller cancelled: not an error to display
-    throw new AiError("unreachable", "AI service unreachable");
-  } finally { clearTimeout(timer); }
+  return (async () => {
+    try {
+      const r = await fetch(`${AI_BASE}${path}`, { ...init, signal: ctl.signal });
+      if (!r.ok) throw await failFrom(r);
+      return parse(await r.json());
+    } catch (e) {
+      if (e instanceof AiError) throw e;
+      if (timedOut) throw new AiError("timeout", `no response within ${Math.round(timeoutMs / 1000)}s`);
+      if (e instanceof DOMException && e.name === "AbortError") throw e; // caller cancelled: not an error to display
+      throw new AiError("unreachable", "AI service unreachable");
+    }
+  })().finally(() => clearTimeout(timer));
 }
 
 const obj = (j: unknown): Record<string, unknown> => (j && typeof j === "object" ? (j as Record<string, unknown>) : {});

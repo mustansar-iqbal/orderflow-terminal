@@ -86,7 +86,7 @@ export function InstanceEditor({ inst }: { inst: IndicatorInstance }) {
         <label className="flex items-center gap-1" title="Only panes holding the same kind of scale are offered">Placed in
           <select aria-label="Pane" className={field} value={inst.pane} onChange={(e) => I.setPane(inst.uid, e.target.value)}>
             {canOverlay(inst.id) && <option value="main">Main chart</option>}
-            {panes.filter((p) => paneAccepts(I.list, p.id, unit) || p.id === inst.pane).map((p, k) => <option key={p.id} value={p.id}>Pane {panes.indexOf(p) + 1 || k + 1}: {p.members.map((m) => INDICATOR_BY_ID[m.id].name).join(", ").slice(0, 28)}</option>)}
+            {panes.filter((p) => paneAccepts(I.list, p.id, unit) || p.id === inst.pane).map((p) => <option key={p.id} value={p.id}>Pane {panes.indexOf(p) + 1}: {p.members.map((m) => INDICATOR_BY_ID[m.id].name).join(", ").slice(0, 28)}</option>)}
             <option value="new">New pane</option>
           </select></label>
         <label className="flex items-center gap-1"><input type="checkbox" checked={inst.showLabel} onChange={(e) => I.patch(inst.uid, { showLabel: e.target.checked })} />Show label</label>
