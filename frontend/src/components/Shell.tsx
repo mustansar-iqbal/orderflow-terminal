@@ -1,9 +1,10 @@
-import { lazy, Suspense, useEffect, type ComponentType } from "react";
+import { lazy, Suspense, useEffect, useState, type ComponentType } from "react";
 import Alerts from "./Alerts";
 import { bedrockState } from "./ai/ConfirmRun";
 import ErrorBoundary, { FaultBanner } from "./ErrorBoundary";
 import { InstanceMenu } from "./InstanceEditor";
 import SettingsModal from "./SettingsModal";
+import SideNav, { loadNavCollapsed, saveNavCollapsed } from "./SideNav";
 import SymbolPicker from "./SymbolPicker";
 import { Badge, type Tone } from "./ui";
 import App from "../App";
@@ -47,6 +48,8 @@ function Header({ onMarket }: { onMarket: boolean }) {
 export default function Shell() {
   const path = usePathname(), route = matchRoute(path), Page = route ? PAGES[route] : null, refreshHealth = useAi((s) => s.refreshHealth);
   useEffect(() => startWs(), []);
+  const [navMin, setNavMin] = useState(loadNavCollapsed);
+  useEffect(() => saveNavCollapsed(navMin), [navMin]);
   useEffect(() => { void refreshHealth(); const i = setInterval(() => { if (!document.hidden) void refreshHealth(); }, 30_000); return () => clearInterval(i); }, [refreshHealth]);
   const nav = (cls: (on: boolean) => string, short: boolean) => ROUTES.map((r) => (
     <Link key={r.path} to={r.path} title={r.label} className={cls(r.path === route)}><span aria-hidden className="w-5 text-center shrink-0">{r.icon}</span><span className={short ? "" : "truncate"}>{r.label}</span></Link>));
@@ -57,9 +60,7 @@ export default function Shell() {
         {nav((on) => `flex items-center gap-1 px-3 h-9 whitespace-nowrap text-xs ${on ? "text-accent border-b-2 border-accent" : "text-slate-400 hover:text-white"}`, true)}
       </nav>
       <div className="flex-1 min-h-0 flex">
-        <nav aria-label="Primary" className="hidden md:flex flex-col w-48 shrink-0 bg-panel border-r border-line py-1 overflow-y-auto">
-          {nav((on) => `flex items-center gap-2 px-3 h-9 text-sm ${on ? "text-accent bg-line/50 border-l-2 border-accent" : "text-slate-400 hover:text-white hover:bg-line/30 border-l-2 border-transparent"}`, false)}
-        </nav>
+        <SideNav route={route} collapsed={navMin} onToggle={() => setNavMin(!navMin)} />
         <main className="flex-1 min-w-0 min-h-0 relative">
           {Page ? <ErrorBoundary key={route} label={ROUTES.find((r) => r.path === route)?.label ?? "Page"}><Suspense fallback={<div role="status" className="p-4 text-slate-400">Loading…</div>}><Page /></Suspense></ErrorBoundary>
             : <div role="alert" className="p-6 text-slate-300">No page at <span className="mono">{path}</span>. <Link to="/" className="text-accent underline">Go to Dashboard</Link></div>}
