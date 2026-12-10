@@ -22,7 +22,6 @@ export const DEFAULT_BOOK_CFG: BookCfg = {
 };
 
 const median = (v: number[]): number => {
-  if (!v.length) return 0;
   const s = [...v].sort((a, b) => a - b), m = s.length >> 1;
   return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2;
 };

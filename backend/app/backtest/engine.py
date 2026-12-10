@@ -243,8 +243,7 @@ class Engine:
                 return
 
     def _fill_target(self, p: _Pos, tg: list, b: Candle, px: float) -> None:
-        if tg in p.targets:
-            p.targets.remove(tg)
+        p.targets.remove(tg)
         self._exit(p, tg[1], tg[0], px, b.t, tg[2])  # resting limit: no slippage
 
     def _limit_fill(self, e: Entry, b: Candle) -> float | None:
@@ -257,11 +256,10 @@ class Engine:
     def _funding(self, i: int, b: Candle) -> None:
         lo, hi = bisect_left(self.fund_ts, b.t), bisect_left(self.fund_ts, b.t + self.tf)
         for ts, rate in self.funding[lo:hi]:
-            for p in self.pos:
-                if p.entry_i < i:  # opened in an earlier candle: held through the funding instant
-                    cost = p.d * p.qty * b.o * rate  # candle open as the mark-price proxy
-                    p.funding += cost
-                    self.balance -= cost
+            for p in self.pos:  # runs before this candle's fills, so every open position was opened in an earlier candle and is held through the funding instant
+                cost = p.d * p.qty * b.o * rate  # candle open as the mark-price proxy
+                p.funding += cost
+                self.balance -= cost
 
     def _activate(self, i: int, b: Candle) -> None:
         subs = self.subs.get(b.t)

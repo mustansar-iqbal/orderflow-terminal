@@ -90,9 +90,8 @@ export default function StrategyLab() {
       setCur(s); setName(s.name); setDirty(false); setMsg(`Saved ${s.name} (v${s.version})`); void refreshScripts(); setVersions(await lab.versions(s.id));
     } catch (e) { fail(e); }
   };
-  const duplicate = async () => {
-    if (!cur) return;
-    try { const s = await lab.duplicate(cur.id, copyName(cur.name, scripts.map((x) => x.name))); await refreshScripts(); await open(s.id); } catch (e) { fail(e); }
+  const duplicate = async (c: Script) => {
+    try { const s = await lab.duplicate(c.id, copyName(c.name, scripts.map((x) => x.name))); await refreshScripts(); await open(s.id); } catch (e) { fail(e); }
   };
   const remove = async () => {
     if (!cur || cur.builtin || !window.confirm(`Delete ${cur.name} and all its versions?`)) return;
@@ -101,7 +100,7 @@ export default function StrategyLab() {
   const format = () => lab.format(source).then((r) => setSource(r.source)).catch(fail);
 
   const run = async () => {
-    if (!rng || paramsParsed === null) return;
+    if (!canRun || !rng || paramsParsed === null) return;
     setError(null); setMsg(null); setRunDiag([]); setBusy(true); abort.current = new AbortController();
     say(`run ${name} · ${symbol} ${interval} · ${isoDay(rng.start)} → ${isoDay(rng.end - 1)}`);
     try {
@@ -145,13 +144,13 @@ export default function StrategyLab() {
             <Field label="File name"><input className={input} value={name} onChange={(e) => { setName(e.target.value); setDirty(true); }} /></Field>
             {versions.length > 1 && <Field label="Version"><select className={input} value={cur?.version} onChange={(e) => cur && void open(cur.id, Number(e.target.value))}>{versions.map((v) => <option key={v.version} value={v.version}>v{v.version}{v.note ? ` · ${v.note}` : ""}</option>)}</select></Field>}
             <button className={btn} onClick={() => void save()}>Save{dirty ? " *" : ""}</button>
-            <button className={btn} disabled={!cur} onClick={() => void duplicate()}>Duplicate</button>
+            <button className={btn} disabled={!cur} onClick={() => cur && void duplicate(cur)}>Duplicate</button>
             <button className={btn} disabled={!cur || cur.builtin} onClick={() => void remove()}>Delete</button>
             <button className={btn} onClick={() => void format()}>Format</button>
           </div>
           {cur?.builtin && <p className="text-[11px] text-slate-400 mb-2">Library script: edits are saved as your own copy.</p>}
           <div className="h-[460px]"><Suspense fallback={<Empty>Loading editor…</Empty>}>
-            <MonacoEditor value={source} onChange={(v) => { setSource(v); setDirty(true); }} diagnostics={diags} onRun={() => canRun && void run()} onSave={() => void save()} />
+            <MonacoEditor value={source} onChange={(v) => { setSource(v); setDirty(true); }} diagnostics={diags} onRun={() => void run()} onSave={() => void save()} />
           </Suspense></div>
           <div className="mt-2 text-xs" aria-live="polite">
             {diags.length === 0 ? <span className="text-up">{val ? "✓ script valid" : "validating…"}</span>

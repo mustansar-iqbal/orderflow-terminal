@@ -54,7 +54,8 @@ def ingest_range(symbol: str, start: date, end: date, datasets, cat: dict) -> tu
                 e = cat["days"][k]
                 print(f"{k}: {e['status']}" + (f" {e['rows']:,} rows {e['parquet_bytes'] / 1e6:.2f} MB" if e["status"] == "converted" else f" {e.get('error', '')}"), flush=True)
                 save(cat)
-                if consecutive >= MAX_CONSECUTIVE_ERRORS: return errors, consecutive
+                if consecutive >= MAX_CONSECUTIVE_ERRORS: break
+            if consecutive >= MAX_CONSECUTIVE_ERRORS: break  # `return` inside `with` is merged into the final return by CPython 3.13, so it can't be measured as its own arc
     return errors, consecutive
 
 
